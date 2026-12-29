@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import re
 import runpy
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -52,6 +54,17 @@ def test_scientific_workflow(name: str, monkeypatch: pytest.MonkeyPatch) -> None
         plt.close('all')
 
 
+def _run_guide(guide: str) -> dict[str, Any]:
+    pytest.importorskip('numpy')
+    path = Path(__file__).resolve().parents[1] / f'docs/{guide}.md'
+    blocks = re.findall(r'^```python\n(.*?)^```', path.read_text(encoding='utf-8'), re.M | re.S)
+    assert blocks, f'Keep runnable Python examples in {path}.'
+    namespace: dict[str, Any] = {'__name__': '__main__'}
+    for index, source in enumerate(blocks, start=1):
+        exec(compile(source, f'{path}:python block {index}', 'exec'), namespace)
+    return namespace
+
+
 def test_quickstart_plot(monkeypatch: pytest.MonkeyPatch) -> None:
     np = pytest.importorskip('numpy')
     matplotlib = pytest.importorskip('matplotlib')
@@ -60,14 +73,9 @@ def test_quickstart_plot(monkeypatch: pytest.MonkeyPatch) -> None:
 
     from unitx.si import si
 
-    path = Path(__file__).resolve().parents[1] / 'docs/quickstart.md'
-    blocks = re.findall(r'^```python\n(.*?)^```', path.read_text(), re.M | re.S)
-    assert blocks
-    namespace = {'__name__': '__main__'}
     monkeypatch.setattr(plt, 'show', lambda: None)
     try:
-        for source in blocks:
-            exec(compile(source, str(path), 'exec'), namespace)
+        namespace = _run_guide('quickstart')
         assert namespace['position'][-1] == 12 * si.m
         line = namespace['ax'].get_lines()[0]
         np.testing.assert_array_equal(line.get_ydata(), namespace['position'].value_in(si.m))
@@ -79,13 +87,7 @@ def test_quickstart_plot(monkeypatch: pytest.MonkeyPatch) -> None:
     'guide', ['calculus', 'compatibility', 'creation', 'fft', 'histograms', 'methods', 'writes']
 )
 def test_numpy_documentation(guide: str) -> None:
-    pytest.importorskip('numpy')
-    path = Path(__file__).resolve().parents[1] / f'docs/numpy/{guide}.md'
-    blocks = re.findall(r'^```python\n(.*?)^```', path.read_text(encoding='utf-8'), re.M | re.S)
-    assert blocks, 'Keep runnable Python examples in the NumPy guides.'
-    namespace = {'__name__': '__main__'}
-    for index, source in enumerate(blocks, start=1):
-        exec(compile(source, f'{path}:python block {index}', 'exec'), namespace)
+    _run_guide(f'numpy/{guide}')
 
 
 def test_readme_python_examples(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -206,12 +208,84 @@ def test_decay_fit_jacobian_equivalence(noisy: bool) -> None:
     np.testing.assert_allclose(analytic[2], finite[2], rtol=1e-6)
 
 
-@pytest.mark.parametrize('guide', ['array-storage', 'scientific-boundaries'])
+@pytest.mark.parametrize('guide', ['array-storage', 'numpy', 'scientific-boundaries', 'testing'])
 def test_scientific_documentation(guide: str) -> None:
-    pytest.importorskip('numpy')
-    path = Path(__file__).resolve().parents[1] / f'docs/{guide}.md'
-    blocks = re.findall(r'^```python\n(.*?)^```', path.read_text(), re.M | re.S)
-    assert blocks
-    namespace = {'__name__': '__main__'}
-    for source in blocks:
-        exec(compile(source, str(path), 'exec'), namespace)
+    _run_guide(guide)
+
+
+type _SweepArchive = tuple[Callable[[dict[str, Any]], object], dict[str, Any]]
+
+
+@pytest.fixture(scope='module')
+def sweep_example() -> _SweepArchive:
+    example = _run_guide('array-storage')
+    import numpy as np
+
+    archive = example['archive']
+    archive.seek(0)
+    with np.load(archive, allow_pickle=False) as saved:
+        return example['read_sweep'], dict(saved)
+
+
+@pytest.fixture
+def sweep_archive(sweep_example: _SweepArchive) -> _SweepArchive:
+    read_sweep, fields = sweep_example
+    return read_sweep, fields.copy()
+
+
+def test_array_storage_invalid_fields(sweep_archive: _SweepArchive) -> None:
+    read_sweep, saved = sweep_archive
+    del saved['level']
+    with pytest.raises(ValueError, match='Unexpected archive fields'):
+        read_sweep(saved)
+
+
+def test_array_storage_invalid_metadata(sweep_archive: _SweepArchive) -> None:
+    import numpy as np
+
+    read_sweep, saved = sweep_archive
+    records = json.loads(saved['metadata'].item())
+    records['time'] = records.pop('frequency')
+    saved['metadata'] = np.array(json.dumps(records))
+    with pytest.raises(ValueError, match='Unit records must match'):
+        read_sweep(saved)
+
+
+@pytest.mark.parametrize('field', ['voltage', 'temperature'])
+def test_array_storage_invalid_unit(sweep_archive: _SweepArchive, field: str) -> None:
+    import numpy as np
+
+    from unitx.serialization import to_dict
+    from unitx.si import si
+
+    read_sweep, saved = sweep_archive
+    records = json.loads(saved['metadata'].item())
+    records[field] = to_dict(si.Hz if field == 'voltage' else si.K)
+    saved['metadata'] = np.array(json.dumps(records))
+    with pytest.raises(ValueError, match=f'Unexpected unit family or dimension for {field}'):
+        read_sweep(saved)
+
+
+def test_array_storage_invalid_convention(sweep_archive: _SweepArchive) -> None:
+    import numpy as np
+
+    from unitx.serialization import to_dict
+    from unitx.si import si
+
+    read_sweep, saved = sweep_archive
+    records = json.loads(saved['metadata'].item())
+    records['level'] = to_dict(si.dB(si.mW, kind='amplitude'))
+    saved['metadata'] = np.array(json.dumps(records))
+    with pytest.raises(ValueError, match='Unexpected logarithmic convention for level'):
+        read_sweep(saved)
+
+
+@pytest.mark.parametrize('change', ['dtype', 'shape'])
+def test_array_storage_invalid_values(sweep_archive: _SweepArchive, change: str) -> None:
+    import numpy as np
+
+    read_sweep, saved = sweep_archive
+    voltage = saved['voltage']
+    saved['voltage'] = voltage.astype(np.complex128) if change == 'dtype' else voltage.T
+    with pytest.raises(ValueError, match='Unexpected dtype or shape for voltage'):
+        read_sweep(saved)

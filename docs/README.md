@@ -32,7 +32,7 @@ reading about an older version.
 | Plot quantities with automatic axis conversion | [Matplotlib plots](matplotlib.md) |
 | Format text or export LaTeX, HTML and siunitx | [Display and formatting](display.md) |
 | Choose tolerances, readings, spectral transforms or sampling scales | [Scientific boundaries](scientific-boundaries.md) |
-| Save numeric arrays with complete coordinate metadata | [Array storage](array-storage.md) |
+| Store several arrays with their units and check them on reload | [Array storage](array-storage.md) |
 | Integrate multiple signals on the same grid | [Reusable trapezoidal weights](numpy/calculus.md#reusable-trapezoidal-weights) |
 | Save and restore scalar quantities as JSON-compatible records | [Scalar data exchange](serialization.md) |
 | Narrow array results and use typed interpolation, norms, integration, gradients and allocation | [Typed NumPy entries](typing.md#finite-typed-numpy-entries) |
