@@ -4,6 +4,8 @@ Import operation dispatch only when a ufunc method needs a numerical kernel.
 Buffer preparation and final writes do not depend on operation routing.
 """
 
+from decimal import Decimal
+from fractions import Fraction
 from typing import Any, Literal
 
 import numpy as np
@@ -351,6 +353,12 @@ def dispatch_method(
         if not all(_is_supported_operand(x) for x in inputs):
             return NotImplemented
         a, b = inputs
+        # A scalar exponent adds no axes. Keep it exact through unit algebra
+        # instead of turning a Fraction or Decimal into a floating array.
+        if ufunc in (np.power, np.float_power) and isinstance(
+            b.value if isinstance(b, Quantity) else b, (Fraction, Decimal)
+        ):
+            return dispatch_ufunc(ufunc, '__call__', inputs, kwargs)
         av, bv = (
             np.asarray(_numeric_value(a.value if hasattr(a, 'unit') else a)),
             np.asarray(_numeric_value(b.value if hasattr(b, 'unit') else b)),

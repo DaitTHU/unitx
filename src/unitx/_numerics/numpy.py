@@ -28,7 +28,7 @@ from .._operands import _Point, linear_unit
 from ..affinequantity import AffineQuantity
 from ..dimension import DIMENSIONLESS
 from ..exceptions import _WARNING_SKIP_PREFIXES, DimensionError, UnitOperationError
-from ..factor import one
+from ..factor import Factor, one
 from ..logquantity import LogQuantity
 from ..quantity import Quantity
 from ..unit import Unit
@@ -40,17 +40,20 @@ from .numpy_operands import (
     _boolean_condition,
     _comparison_factors,
     _delta_unit,
+    _is_numpy_magnitude,
     _is_supported_operand,
     _linear_comparison_values,
     _linear_parts,
     _numeric_value,
     _operand_parts,
+    _raw_linear_parts,
     _selection_parts,
     _snapshot_index,
     _validate_dtype,
     _validate_where,
     _wrap,
     scale_magnitude,
+    wide_affine_magnitude,
 )
 from .numpy_typing import _UNSET
 from .numpy_writes import _write_output, _write_outputs
@@ -330,37 +333,22 @@ def _dispatch_ufunc(ufunc: Any, inputs: tuple[Any, ...], kwargs: dict[str, Any])
         ]
         return Quantity(ufunc(a, **kwargs), unit**power)
     if ufunc in (np.power, np.float_power):
-        exponent, exponent_unit = _linear_parts(inputs[1])
+        # Keep exact scalars intact until the formal exponent is known.
+        raw, exponent_unit = _raw_linear_parts(inputs[1])
         if exponent_unit.dimension != DIMENSIONLESS:
             error_message = 'Exponents must be dimensionless.'
             raise DimensionError(error_message)
-        # Exponent validation covers the whole operand, including inactive
-        # entries: dimensional results must carry one uniform formal unit.
-        exponent = scale_magnitude(exponent, exponent_unit.factor)
+        if unit.dimension == DIMENSIONLESS:
+            exponent = _power_magnitude(raw, exponent_unit.factor)
+            a = _power_magnitude(a, unit.factor, where=where)
+            unit = _UNITLESS
+        else:
+            exponent, power = _dimensional_exponent(raw, exponent_unit.factor)
+            unit = unit**power
         if np.iscomplexobj(exponent) or not np.all(np.isfinite(exponent)):
             error_message = 'Exponents must be finite real values.'
             raise TypeError(error_message)
-        if unit.dimension == DIMENSIONLESS:
-            return Quantity(
-                ufunc(scale_magnitude(a, unit.factor, where=where), exponent, **kwargs), _UNITLESS
-            )
-        if np.ndim(exponent) != 0:
-            raw, _ = _linear_parts(inputs[1])
-            if not raw.size or not np.all(raw == raw.flat[0]):
-                error_message = (
-                    'Dimensional powers require a nonempty array of identical exponents.'
-                )
-                raise TypeError(error_message)
-            scalar = exponent.flat[0].item()
-        else:
-            scalar = exponent.item() if isinstance(exponent, (np.ndarray, np.generic)) else exponent
-        raw_exponent = inputs[1].value if isinstance(inputs[1], (Quantity, _Point)) else inputs[1]
-        rational, irrational = exponent_unit.factor.decompose()
-        if isinstance(raw_exponent, (Fraction, Decimal)) and irrational == one:
-            power = Fraction(raw_exponent) * rational
-        else:
-            power = as_exponent(scalar) if type(scalar) in (int, float) else Fraction(str(scalar))
-        return Quantity(ufunc(a, exponent, **kwargs), unit**power)
+        return Quantity(ufunc(a, exponent, **kwargs), unit)
     if ufunc in (np.arcsin, np.arccos, np.arctan):
         if unit.dimension != DIMENSIONLESS:
             raise DimensionError('This function requires dimensionless input.')
@@ -1717,13 +1705,67 @@ def _std_var(
     return _write_output(result, out)
 
 
-def power(q: Any, exponent: Any) -> Any:
-    if isinstance(exponent, (Fraction, Decimal)):
-        exact = as_exponent(exponent)
-        unit = _UNITLESS if q.dimension == DIMENSIONLESS else q.unit**exact
-        value = scale_magnitude(q.value, q.unit.factor) if q.dimension == DIMENSIONLESS else q.value
-        return _wrap(np.power(value, float(exponent)), unit)
-    return apply_ufunc('power', q, exponent)
+def _power_magnitude(value: Any, scale: Factor, *, where: Any = True) -> Any:
+    """Normalize a power operand without wrapping integral scale changes."""
+    if scale == one:
+        return _numeric_value(value)
+    if scale.is_integer() and (
+        type(value) is int or _is_numpy_magnitude(value) and value.dtype.kind in 'iu'
+    ):
+        if where is not True:
+            value = np.where(where, value, 0)
+        result = np.asarray(wide_affine_magnitude(value, scale.value, 0))
+        if result.dtype.hasobject:
+            error_message = 'Scaled integer power operand exceeds NumPy integer range.'
+            raise OverflowError(error_message)
+        return result[()] if result.ndim == 0 else result
+    if isinstance(value, (Fraction, Decimal)) and scale.is_rational():
+        if not isinstance(value, Decimal) or value.is_finite():
+            return float(Fraction(value) * scale.value)
+    return scale_magnitude(value, scale, where=where)
+
+
+def _dimensional_exponent(raw: Any, scale: Factor) -> tuple[Any, Fraction]:
+    """Separate NumPy's numerical exponent from the single exact unit power."""
+    # The unit covers every position, including those excluded by where.
+    if isinstance(raw, np.ndarray):
+        if not raw.size or not np.all(raw == raw.flat[0]):
+            error_message = 'Dimensional powers require a nonempty array of identical exponents.'
+            raise TypeError(error_message)
+        scalar = raw.flat[0]
+    else:
+        scalar = raw
+    if isinstance(scalar, (int, np.integer, Fraction)):
+        number = Fraction(int(scalar)) if isinstance(scalar, np.integer) else Fraction(scalar)
+    elif isinstance(scalar, Decimal) and scalar.is_finite():
+        number = Fraction(scalar)
+    elif isinstance(scalar, np.floating) and np.isfinite(scalar):
+        # item() would expand a float16/32 to a different decimal spelling.
+        number = Fraction(np.format_float_scientific(scalar, unique=True, trim='-'))
+    elif isinstance(scalar, float) and math.isfinite(scalar):
+        number = as_exponent(scalar)
+    else:
+        error_message = 'Exponents must be finite real values.'
+        raise TypeError(error_message)
+
+    if scale == one:
+        return _numeric_value(raw), number
+    if not number:
+        # Zero cancels even an unevaluable scale. Preserve the numeric domain
+        # (a nonintegral multiplier promotes an integer exponent to floating).
+        zero = _numeric_value(raw)
+        return (zero if scale.is_integer() else np.multiply(zero, 1.0)), number
+    if not scale.is_rational():
+        error_message = 'Dimensional powers require a rational exponent after unit scaling.'
+        raise TypeError(error_message)
+    power = number * Fraction(scale.value)
+    if isinstance(scalar, (int, np.integer, Fraction, Decimal)) and not scale.is_integer():
+        # Combine exact operands before rounding the common exponent just once.
+        numeric: Any = float(power)
+        if isinstance(raw, np.ndarray):
+            numeric = np.broadcast_to(numeric, raw.shape)
+        return numeric, power
+    return _power_magnitude(raw, scale), power
 
 
 # These handlers share the validated Quantity-first input contract. Sequence

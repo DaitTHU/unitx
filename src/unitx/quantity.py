@@ -827,9 +827,9 @@ class Quantity(Generic[T]):
 
     def __pow__(self, exponent: object, /) -> Quantity[Magnitude]:
         if self._has_numpy_operand(exponent):
-            from ._numerics.numpy import power
+            from ._numerics.numpy import apply_ufunc
 
-            return power(self, exponent)
+            return apply_ufunc('power', self, exponent)
         if not isinstance(exponent, Fractionable):
             return NotImplemented
         power = as_exponent(exponent)

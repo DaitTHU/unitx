@@ -112,7 +112,7 @@ and `np.sort(a=q)`, including native positional-only restrictions.
 | equal, not_equal, less, less_equal, greater, greater_equal / comparisons | Bare boolean results |
 | positive, negative, absolute, fabs, conjugate / unary `+`, `-`, `abs` | Preserve unit |
 | square, sqrt, cbrt, reciprocal | Exact unit exponents 2, 1/2, 1/3, -1 |
-| power, float_power / `**` | Dimensional bases require a finite real scalar or nonempty constant exponent array; dimensionless bases/exponents normalize their scales |
+| power, float_power / `**` | Dimensional bases require one rational formal exponent; dimensionless bases/exponents normalize their scales |
 | sin, cos, tan, sinh, cosh, tanh, arcsinh, arccosh, arctanh, exp, expm1, exp2, log, log2, log10, log1p | Require coherent dimensionless values; return dimensionless Quantity |
 | logaddexp, logaddexp2 | Normalize both dimensionless inputs; return dimensionless Quantity |
 | floor, ceil, trunc, rint | Round stored magnitudes; retain unit or point coordinate |
@@ -388,14 +388,20 @@ voltage = Quantity(np.array([3.0, 4.0]), 'V')
 length = np.linalg.norm(voltage)
 assert length.unit == Unit('V') and length.value == 5
 direction = voltage / length
-np.testing.assert_allclose(direction.value_in(''), [0.6, 0.8])
+np.testing.assert_allclose(direction.n, [0.6, 0.8])
 ```
 
 ## Powers and uniform result units
 
-Dimensional bases require one finite real exponent: a scalar, a zero-dimensional
-array, or a nonempty array whose entries are exactly equal. Exponent Quantities
-must have a completely dimensionless unit; their scale is normalized first.
+Dimensional bases require one finite real exponent, supplied as a scalar, a
+zero-dimensional array, or a nonempty array whose entries are exactly equal.
+Exponent Quantities must have a completely dimensionless unit. The formal
+exponent combines the original number with its exact unit scale. Integers,
+Fraction and Decimal retain their rational values. Floating exponents use the
+shortest decimal representation of their own dtype. Only the numerical power
+uses a floating approximation of a nonintegral rational exponent.
+Unit algebra allows only rational powers. A nonzero exponent with an
+uncancelled irrational scale is rejected for a dimensional base.
 Constant exponent arrays keep their original broadcasting shape. Every entry
 is checked, including positions excluded by `where`; no tolerance is used to
 infer the formal exponent. Empty exponent arrays have no common exponent and
@@ -414,11 +420,18 @@ assert np.power(lengths, 2).unit == Unit('m**2')
 # Different formal units cannot share one Quantity array.
 result = np.power(lengths[:, None], np.full((1, 3), 2))
 assert result.shape == (2, 3) and result.unit == Unit('m**2')
+volume = Quantity(np.array([8.0]), 'm**3')
+one_third = Quantity(20, 's/min')
+assert np.power(volume, one_third).unit == Unit('m')
 ```
 
 Ordinary dimensionless bases can use dimensionless array exponents and normal
 NumPy broadcasting. Both operands' complete unit scales normalize first, so
 percent and km/m do not behave like their unscaled stored magnitudes.
+Integral scale changes on integer power operands use widened arithmetic.
+If a scaled integer cannot be represented in a NumPy integer dtype, the
+operation raises `OverflowError` before writing any output. NumPy still
+controls the dtype and possible overflow of the subsequent power itself.
 The result has the coherent dimensionless unit. Nonzero logarithmic degrees
 do not qualify as ordinary dimensionless values.
 

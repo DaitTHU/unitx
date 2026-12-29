@@ -96,15 +96,20 @@ def _operand_parts(value: Any) -> tuple[Any, Unit | _Coordinate]:
     return _numeric_value(value), _UNITLESS
 
 
-def _linear_parts(value: Any) -> tuple[Any, Unit]:
+def _raw_linear_parts(value: Any) -> tuple[Any, Unit]:
     if isinstance(value, Quantity):
-        return _numeric_value(value.value), value.unit
+        return value.value, value.unit
     if isinstance(value, Unit):
         return 1, value
     if isinstance(value, (_Point, _Coordinate)):
         error_message = 'This operation requires linear quantities or differences.'
         raise UnitOperationError(error_message)
-    return _numeric_value(value), _UNITLESS
+    return value, _UNITLESS
+
+
+def _linear_parts(value: Any) -> tuple[Any, Unit]:
+    raw, unit = _raw_linear_parts(value)
+    return _numeric_value(raw), unit
 
 
 def _comparison_factors(left: Factor, right: Factor) -> tuple[Factor, Factor]:
