@@ -10,6 +10,7 @@ try:
 except ModuleNotFoundError:
     raise SkipTest('NumPy is optional')
 
+from unitx import math
 from unitx._numerics import Array, Magnitude, Scalar
 from unitx.factor import Factor
 from unitx.quantity import Quantity
@@ -177,14 +178,17 @@ def array_expression_contracts(a: npt.NDArray[np.float64]) -> None:
     ratio = distance / (2 * si.m)
     occupation = np.expm1(np.asarray(ratio.value_in(si.one)))
     explicit = distance / (distance**2 * occupation)
-    direct = distance / (distance**2 * np.expm1(ratio))
+    direct = distance / (distance**2 * math.expm1(ratio))
     assert_type(distance.unit, Unit)
     assert_type(distance.value.ndim, int)
     assert_type(sampled_distance.unit, Unit)
     assert_type(sampled_distance.value.ndim, int)
     assert_type(typed_distance, Quantity[npt.NDArray[np.float64]])
-    assert_type(temperature, Quantity[npt.NDArray[np.float64]])
-    assert_type(default_temperature, Quantity[npt.NDArray[Any]])
+    # NumPy 2.6 can also infer rank and default dtype from the list.
+    assert_type(temperature.unit, Unit)
+    assert_type(temperature.value.dtype, np.dtype[np.float64])
+    assert_type(default_temperature.unit, Unit)
+    assert_type(default_temperature.value.ndim, int)
     assert_type(ratio, Quantity[FloatValue])
     assert_type(explicit, Quantity[FloatValue])
     assert_type(direct, Quantity[FloatValue])

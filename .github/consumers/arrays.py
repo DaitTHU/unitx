@@ -546,8 +546,10 @@ def check_compatibility() -> None:
     assert np.shares_memory(clean, clean[1:])
     selected = cast(Quantity[Array], np.choose(np.array([0, 1, 0]), [clean, clean.to(si.cm)]))
     np.testing.assert_array_equal(selected.value, clean.value)
-    unstacked = cast(tuple[Quantity[Array], ...], np.unstack(blocks))
+    # NumPy 2.6 annotates unstack inputs as ndarrays, despite runtime dispatch.
+    unstacked = cast(tuple[Quantity[Array], ...], cast(Any, np.unstack)(blocks))
     assert unstacked[0].unit == si.m
+    np.testing.assert_array_equal(unstacked[0].value, clean.value)
     identity = Quantity(np.eye(2), si.m)
     product = cast(Quantity[Array], np.linalg.matmul(identity, identity))
     diagonal = cast(Quantity[Array], np.linalg.diagonal(product))

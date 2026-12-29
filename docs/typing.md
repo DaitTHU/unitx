@@ -335,12 +335,12 @@ matches NumPy's object-array multiplication fallback. `unit * array` or
 Arbitrary shape/dtype inference is not promised, including the dtype NumPy
 infers for unannotated input lists.
 
-A direct `np.expm1(q)` works at runtime but NumPy's stubs may infer Any or ndarray
-rather than Quantity for that intermediate result. The full example's final
-Quantity types are checked independently; this does not imply that NumPy's
-ufunc stubs preserve the wrapper at every intermediate call. For an explicit
-numerical boundary, use `np.expm1(np.asarray(q.value_in(si.one)))` after
-checking dimensions and normalizing the scale.
+A direct `np.expm1(q)` works at runtime. NumPy's stubs may infer Any or ndarray
+for that intermediate result, and Any can propagate through the rest of the
+formula. The blackbody notebook uses `unitx.math.expm1(q)` to keep the
+Quantity type throughout the calculation. For an explicit numerical boundary,
+use `np.expm1(np.asarray(q.value_in(si.one)))` after checking dimensions and
+normalizing the scale.
 
 The same NumPy stub limitation applies to linear systems and matrix measures,
 the supported vector/tensor products,
