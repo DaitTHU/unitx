@@ -39,7 +39,10 @@ from unitx.si import si  # noqa: E402
         np.real,
         np.imag,
         np.round,
-        np.fix,
+        pytest.param(
+            np.fix,
+            marks=pytest.mark.filterwarnings('ignore:numpy.fix is deprecated:DeprecationWarning'),
+        ),
         np.atleast_1d,
         np.atleast_2d,
         np.atleast_3d,
