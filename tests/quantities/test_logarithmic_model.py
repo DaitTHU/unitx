@@ -228,9 +228,18 @@ def test_log_quantity_decimal_signals(inverse: bool) -> None:
         assert context.flags[Inexact] and context.flags[Rounded]
         context.clear_flags()
         context.traps[Inexact] = True
+        # A trap can interrupt Decimal before it sets every rounding flag.
+        # Compare with the same intermediate operation in the active runtime.
+        with pytest.raises(Inexact):
+            if inverse:
+                Decimal(10) ** Decimal('0.1')
+            else:
+                Decimal(10001) / Decimal(10)
+        expected = context.flags.copy()
+        context.clear_flags()
         with pytest.raises(Inexact):
             convert_level()
-        assert context.flags[Inexact] and context.flags[Rounded]
+        assert dict(context.flags) == expected
 
 
 def test_log_quantity_decimal_large_exponents() -> None:
