@@ -1,8 +1,9 @@
 # Direct array methods
 
-For NumPy magnitudes, Quantity provides `reshape`, `ravel`, `copy`, `transpose`,
-`squeeze`, `sum`, `mean`, `std`, `var`, `min` and `max`. AffineQuantity and
-LogQuantity provide the same methods except `sum`. Mean preserves a point's coordinate; standard deviation returns
+For NumPy magnitudes, Quantity, AffineQuantity and LogQuantity provide
+`reshape`, `ravel`, `copy`, `transpose`, `squeeze`, `diagonal`, `mean`, `std`,
+`var`, `min` and `max`. Linear Quantities also provide `conj`, `sum` and
+`cumsum`. Mean preserves a point's coordinate, standard deviation returns
 its difference unit, and variance returns the square of that difference unit.
 Logarithmic statistics operate on readings; convert to physical values explicitly
 before averaging power or amplitude.
@@ -23,6 +24,17 @@ or tuple of axes. Both retain the complete unit, coordinate family and dtype,
 and share storage for ndarray inputs. A fully squeezed ndarray remains a
 zero-dimensional ndarray; a NumPy scalar remains a NumPy scalar. Invalid
 axes raise native NumPy errors without changing the input.
+
+`diagonal(offset=0, axis1=0, axis2=1)` takes a diagonal along two axes,
+retaining the complete unit or coordinate. NumPy puts the diagonal axis last.
+The result follows `np.diagonal`'s view and writeability rules. Use `.copy()`
+for independent, writable storage.
+
+`conj()` applies `np.conjugate` to the magnitude. The unit stays unchanged.
+`cumsum(axis=None, dtype=None, out=None)` accumulates along one axis, or
+flattens the input first if the axis is omitted. The result keeps the input
+unit unless a compatible `out` specifies another unit. The accumulator follows
+NumPy's integer promotion and explicit `dtype` rules.
 
 Sum, mean, std and var accept `axis`, `dtype`, `out`, `keepdims` and `where`. Sum also
 accepts a compatible `initial` (bare zero is the additive identity); std and var
@@ -55,5 +67,16 @@ np.testing.assert_array_equal(channels.value, samples.value.T)
 assert np.trapezoid(np.array([1.0, 2, 3]), dx=Quantity(2, 's')) == Quantity(8, 's')
 ```
 
+For complex samples arranged in columns, the diagonal of the Gram matrix
+contains the sum of squared magnitudes for each column.
+
+```python
+signals = Quantity(np.array([[1j, 2], [3, -1j]]), 'V')
+gram = signals.conj().T @ signals
+squared_norms = gram.diagonal().copy()
+running = (abs(signals) ** 2).cumsum(axis=0)
+np.testing.assert_allclose(squared_norms.value_in('V**2'), [10, 5])
+np.testing.assert_allclose(running[-1].value, squared_norms.value)
+```
 
 [NumPy overview](../numpy.md) · [Type hints](../typing.md)

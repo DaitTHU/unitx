@@ -81,13 +81,11 @@ produce unhashable Quantities. `bool(q)` delegates to `bool(q.value)`.
 
 ## Direct array methods
 
-Quantity provides `reshape`, `ravel`, `copy`, `transpose`, `squeeze`, `sum`, `mean`,
-`std`, `var`, `min` and `max` for NumPy
-magnitudes. Two coordinate families provide the same methods except `sum`;
-mean/min/max preserve a point, std returns a difference, and var uses squared
-difference units. These methods preserve
-the wrapper in static types. See [array methods](numpy/methods.md) for shape,
-copy, reduction, output and dtype rules with runnable examples.
+All three wrappers provide `reshape`, `ravel`, `copy`, `transpose`, `squeeze`,
+`diagonal`, `mean`, `std`, `var`, `min` and `max` for NumPy magnitudes.
+Linear Quantities also provide `conj`, `sum` and `cumsum`. For points,
+mean/min/max preserve the coordinate, std returns a difference, and var uses
+squared difference units. See [array methods](numpy/methods.md) for examples.
 
 ## Support matrix
 

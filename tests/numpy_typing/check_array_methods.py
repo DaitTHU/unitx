@@ -20,6 +20,31 @@ def check_inferred_shapes() -> None:
     assert_type(q.copy(), Quantity[NDArray[np.float32]])
 
 
+def check_cumulative_methods(
+    values: NDArray[np.complex128], samples: NDArray[np.float64], counts: NDArray[np.int16]
+) -> None:
+    q = Quantity(values, si.m)
+    assert_type(q.conj(), Quantity[NDArray[np.complex128] | np.complex128])
+    assert_type(q.conj().T @ q, Quantity[NDArray[np.complex128] | np.complex128])
+    assert_type(Quantity(np.complex64(1), si.m).conj(), Quantity[np.complex64])
+    assert_type(q.cumsum(), Quantity[NDArray[np.complex128]])
+    blocks = q.cumsum(axis=2).cumsum(axis=1).diagonal(axis1=1, axis2=2).copy()
+    assert_type(blocks, Quantity[NDArray[np.complex128]])
+    data = Quantity(samples, si.m)
+    assert_type(data.diagonal(), Quantity[NDArray[np.float64]])
+    assert_type(data.cumsum(axis=-1), Quantity[NDArray[np.float64]])
+    assert_type(data.cumsum(dtype=np.float32), Quantity[NDArray[np.float32]])
+    assert_type(data.cumsum(0, np.dtype(np.float32)), Quantity[NDArray[np.float32]])
+    out = Quantity(samples, si.cm)
+    assert_type(data.cumsum(out=out), Quantity[NDArray[np.float64]])
+    assert_type(data.cumsum(0, np.float32, out), Quantity[NDArray[np.float64]])
+    assert_type(Quantity(counts, si.m).cumsum(), Quantity[NDArray[np.intp]])
+    assert_type(Quantity(np.uint8(1), si.m).cumsum(), Quantity[NDArray[np.uintp]])
+    assert_type(Quantity(np.uint64(1), si.m).cumsum(), Quantity[NDArray[np.uint64]])
+    assert_type(AffineQuantity(samples, si.degC).diagonal(), AffineQuantity[NDArray[np.float64]])
+    assert_type(LogQuantity(samples, si.dBm).diagonal(1), LogQuantity[NDArray[np.float64]])
+
+
 def check_array_methods(values: NDArray[np.complex64], target: NDArray[np.float32]) -> None:
     q = Quantity(values, si.m)
     assert_type(q.reshape(-1, 1), Quantity[NDArray[np.complex64]])

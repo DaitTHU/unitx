@@ -1611,6 +1611,84 @@ class Quantity(Generic[T]):
         order: Literal['C', 'F', 'A', 'K'] = 'C',
     ) -> Quantity[NumpyArray]: ...
     @overload
+    def diagonal[S: _NumpyScalar](
+        self: Quantity[_DTypeValue[S]],
+        offset: SupportsIndex = 0,
+        axis1: SupportsIndex = 0,
+        axis2: SupportsIndex = 1,
+    ) -> Quantity[_NumpyArrayOf[S]]: ...
+    @overload
+    def diagonal(
+        self: Quantity[Array],
+        offset: SupportsIndex = 0,
+        axis1: SupportsIndex = 0,
+        axis2: SupportsIndex = 1,
+    ) -> Quantity[NumpyArray]: ...
+    @overload
+    def conj[S: _NumpyNumber](self: Quantity[_TypedScalar[S]]) -> Quantity[S]: ...
+    @overload
+    def conj[S: _NumpyNumber](self: Quantity[_DTypeValue[S]]) -> Quantity[_NumpyValueOf[S]]: ...
+    @overload
+    def conj(self: Quantity[Array]) -> Quantity[NumpyValue]: ...
+    @overload
+    def cumsum(
+        self: Quantity[_DTypeValue[_SumScalar]],
+        axis: SupportsIndex | None = None,
+        dtype: None = None,
+        out: None = None,
+    ) -> Quantity[_NumpyArrayOf[_SumScalar]]: ...
+    @overload
+    def cumsum(
+        self: Quantity[_DTypeValue[_SumToIntp]],
+        axis: SupportsIndex | None = None,
+        dtype: None = None,
+        out: None = None,
+    ) -> Quantity[_NumpyArrayOf[_Intp]]: ...
+    @overload
+    def cumsum(
+        self: Quantity[_DTypeValue[_SumToUintp]],
+        axis: SupportsIndex | None = None,
+        dtype: None = None,
+        out: None = None,
+    ) -> Quantity[_NumpyArrayOf[_Uintp]]: ...
+    @overload
+    def cumsum[S: _NumpyNumber](
+        self: Quantity[Array],
+        axis: SupportsIndex | None,
+        dtype: type[S] | _NumpyDTypeOf[S],
+        out: None = None,
+    ) -> Quantity[_NumpyArrayOf[S]]: ...
+    @overload
+    def cumsum[S: _NumpyNumber](
+        self: Quantity[Array],
+        axis: SupportsIndex | None = None,
+        *,
+        dtype: type[S] | _NumpyDTypeOf[S],
+        out: None = None,
+    ) -> Quantity[_NumpyArrayOf[S]]: ...
+    @overload
+    def cumsum(
+        self: Quantity[Array],
+        axis: SupportsIndex | None = None,
+        dtype: object = None,
+        out: None = None,
+    ) -> Quantity[NumpyArray]: ...
+    @overload
+    def cumsum[O: WritableArray](
+        self: Quantity[Array],
+        axis: SupportsIndex | None,
+        dtype: object,
+        out: Quantity[O],
+    ) -> Quantity[O]: ...
+    @overload
+    def cumsum[O: WritableArray](
+        self: Quantity[Array],
+        axis: SupportsIndex | None = None,
+        dtype: object = None,
+        *,
+        out: Quantity[O],
+    ) -> Quantity[O]: ...
+    @overload
     def sum(
         self: Quantity[_DTypeValue[_SumScalar]],
         axis: None = None,

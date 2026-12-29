@@ -21,7 +21,17 @@ class _ArrayQuantity(Quantity[Array]):
 
 def test_quantity_array_methods_subclass() -> None:
     q = _ArrayQuantity(np.arange(4.0), si.m)
-    for result in (q.ravel(), q.copy(), q.transpose(), q.squeeze(), q.sum(), q.mean(), q.std()):
+    for result in (
+        q.ravel(),
+        q.copy(),
+        q.transpose(),
+        q.squeeze(),
+        q.conj(),
+        q.cumsum(),
+        q.sum(),
+        q.mean(),
+        q.std(),
+    ):
         assert type(result) is Quantity
 
 
@@ -72,12 +82,112 @@ def test_quantity_array_methods_scalar(value: Any) -> None:
 
 @pytest.mark.parametrize(
     'method',
-    ['reshape', 'ravel', 'copy', 'transpose', 'squeeze', 'sum', 'mean', 'std', 'var', 'min', 'max'],
+    [
+        'reshape',
+        'ravel',
+        'copy',
+        'transpose',
+        'squeeze',
+        'diagonal',
+        'conj',
+        'cumsum',
+        'sum',
+        'mean',
+        'std',
+        'var',
+        'min',
+        'max',
+    ],
 )
 def test_quantity_array_methods_scalar_invalid(method: str) -> None:
     q = Quantity(3, si.m)
     with pytest.raises(AttributeError, match='NumPy magnitude'):
         getattr(q, method)(-1) if method == 'reshape' else getattr(q, method)()
+
+
+@pytest.mark.parametrize('value', [np.complex64(2j), np.array(2j), np.array([1, 2], dtype='u1')])
+def test_quantity_conj(value: Any) -> None:
+    q = Quantity(value, Factor(2) * si.m)
+    result = q.conj()
+    expected = np.conjugate(value)
+    assert result.unit is q.unit and type(result.value) is type(expected)
+    np.testing.assert_array_equal(result.value, expected, strict=True)
+
+
+def test_quantity_conj_matrix_product() -> None:
+    values = np.array([[1 + 2j, 3], [2 - 1j, 4j]], dtype=np.complex128)
+    q = Quantity(values, Factor(3) * si.cm)
+    gram = q.conj().T @ q
+    assert gram.unit == q.unit**2
+    np.testing.assert_array_equal(gram.value, values.conj().T @ values)
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        np.uint8(2),
+        np.array(2.0),
+        np.array([120, 120], dtype=np.int8),
+        np.arange(6).reshape(2, 3).T,
+        np.empty((2, 0)),
+    ],
+)
+def test_quantity_cumsum(value: Any) -> None:
+    q = Quantity(value, Factor(2) * si.m)
+    result = q.cumsum()
+    assert result.unit is q.unit and isinstance(result.value, np.ndarray)
+    np.testing.assert_array_equal(result.value, np.cumsum(value), strict=True)
+
+
+def test_quantity_cumsum_diagonal() -> None:
+    values = np.arange(24).reshape(2, 3, 4) * (1 + 2j)
+    q = Quantity(values, Factor(3) * si.cm)
+    result = q.cumsum(axis=2).cumsum(axis=1).diagonal(axis1=1, axis2=2).copy()
+    assert result.unit is q.unit and result.value.flags.writeable
+    expected = np.stack([values[:, :i, :i].sum(axis=(1, 2)) for i in range(1, 4)], axis=1)
+    np.testing.assert_array_equal(result.value, expected, strict=True)
+
+
+def test_quantity_cumsum_out() -> None:
+    # Distinguish float32 accumulation from computing in the destination dtype.
+    values = np.array([[2**24, 1, -(2**24)], [1, 2, 3]], dtype=np.float64)
+    q = Quantity(values, si.m)
+    out = Quantity(values[:, ::-1], si.cm)
+    expected = np.cumsum(values, axis=-1, dtype=np.float32) * 100
+    assert q.cumsum(-1, np.float32, out) is out
+    np.testing.assert_array_equal(out.value, expected)
+
+
+def test_quantity_cumsum_out_invalid() -> None:
+    values = np.arange(6.0).reshape(2, 3)
+    saved = values.copy()
+    with pytest.raises(DimensionError, match='incompatible dimension'):
+        Quantity(values, si.m).cumsum(axis=1, out=Quantity(values[:, ::-1], si.s))
+    np.testing.assert_array_equal(values, saved)
+
+
+def test_quantity_cumsum_dtype_invalid() -> None:
+    with pytest.raises(TypeError, match='numeric output dtypes'):
+        Quantity(np.arange(3), si.m).cumsum(dtype=object)
+
+
+@pytest.mark.parametrize(
+    'cls,unit', [(Quantity, Factor(3) * si.cm), (AffineQuantity, si.degC), (LogQuantity, si.dBm)]
+)
+def test_array_methods_diagonal(cls: Any, unit: Any) -> None:
+    values = np.arange(24, dtype=np.float32).reshape(2, 3, 4)[:, :, ::-1]
+    q = cls(values, unit)
+    result = q.diagonal(np.int64(-1), 1, -1)
+    expected = np.diagonal(values, offset=-1, axis1=1, axis2=-1)
+    assert type(result) is cls and result.unit is unit
+    assert np.shares_memory(result.value, values)
+    assert result.value.flags.writeable == expected.flags.writeable
+    np.testing.assert_array_equal(result.value, expected, strict=True)
+    copied = result.copy()
+    assert copied.unit is unit and not np.shares_memory(copied.value, values)
+    assert copied.value.flags.writeable
+    if cls is not Quantity:
+        assert not hasattr(q, 'cumsum') and not hasattr(q, 'conj')
 
 
 @pytest.mark.parametrize('method', ['sum', 'mean', 'std'])
@@ -245,6 +355,9 @@ def test_array_methods_axes_scalar(cls: Any, unit: Any, value: Any) -> None:
         ('transpose', ((1, 0), 2), TypeError),
         ('squeeze', (0,), ValueError),
         ('squeeze', (3,), IndexError),
+        ('diagonal', (0, 1, 1), ValueError),
+        ('diagonal', (0, 1, 3), IndexError),
+        ('cumsum', (3,), IndexError),
     ],
 )
 def test_quantity_array_methods_axes_invalid(

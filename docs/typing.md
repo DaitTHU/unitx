@@ -469,6 +469,11 @@ the magnitude's dtype. `flatten`, `ravel` and `copy` retain a known NumPy dtype,
 when the input magnitude is a NumPy scalar. These annotations do not change
 array storage or coerce magnitudes.
 
+`diagonal()` preserves the known dtype and wrapper family. For linear
+quantities, `cumsum()` returns array storage with the accumulator dtype or the
+supplied output type. `conj()` keeps the numerical dtype and can return a
+NumPy scalar for a zero-dimensional array.
+
 `min` and `max` retain known numeric dtypes. With default dtype and no supplied
 mean, `std` and `var` retain floating precision; complex64/complex128 Quantity
 inputs produce float32/float64 results, and integer inputs produce float64.

@@ -701,6 +701,29 @@ class LogQuantity(_Point['LogQuantity[Magnitude]'], Generic[T]):
         return call_numpy_method(self, 'copy', order=order)
 
     @overload
+    def diagonal[S: _NumpyScalar](
+        self: LogQuantity[_DTypeValue[S]],
+        offset: SupportsIndex = 0,
+        axis1: SupportsIndex = 0,
+        axis2: SupportsIndex = 1,
+    ) -> LogQuantity[_NumpyArrayOf[S]]: ...
+    @overload
+    def diagonal(
+        self: LogQuantity[Array],
+        offset: SupportsIndex = 0,
+        axis1: SupportsIndex = 0,
+        axis2: SupportsIndex = 1,
+    ) -> LogQuantity[NumpyArray]: ...
+    def diagonal(
+        self: LogQuantity[Array],
+        offset: SupportsIndex = 0,
+        axis1: SupportsIndex = 0,
+        axis2: SupportsIndex = 1,
+    ) -> LogQuantity[Array]:
+        """Select a diagonal with NumPy's view rules, retaining the coordinate."""
+        return call_numpy_method(self, 'diagonal', offset=offset, axis1=axis1, axis2=axis2)
+
+    @overload
     def mean(
         self: LogQuantity[_DTypeValue[_FloatingScalar]],
         axis: None = None,

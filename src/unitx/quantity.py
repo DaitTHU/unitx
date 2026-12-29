@@ -1008,6 +1008,31 @@ class Quantity(Generic[T]):
         """Copy into independent ndarray storage; the default order is `C`."""
         return call_numpy_method(self, 'copy', order=order)
 
+    def diagonal(
+        self: Quantity[Array],
+        offset: SupportsIndex = 0,
+        axis1: SupportsIndex = 0,
+        axis2: SupportsIndex = 1,
+    ) -> Quantity[NumpyArray]:
+        """Select a diagonal with NumPy's view rules, retaining the complete unit."""
+        return call_numpy_method(self, 'diagonal', offset=offset, axis1=axis1, axis2=axis2)
+
+    def conj(self: Quantity[Array]) -> Quantity[NumpyValue]:
+        """Conjugate the NumPy magnitude, retaining the complete unit."""
+        self._array_value()
+        from ._numerics.numpy import apply_ufunc
+
+        return apply_ufunc('conjugate', self)
+
+    def cumsum(
+        self: Quantity[Array],
+        axis: SupportsIndex | None = None,
+        dtype: object = None,
+        out: Quantity[Array] | None = None,
+    ) -> Quantity[NumpyArray]:
+        """Accumulate linear values along one axis, flattening by default."""
+        return call_numpy_method(self, 'cumsum', axis=axis, dtype=dtype, out=out)
+
     def sum(
         self: Quantity[Array],
         axis: _Axis = None,

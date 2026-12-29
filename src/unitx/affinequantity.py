@@ -726,6 +726,29 @@ class AffineQuantity(_Point['AffineQuantity[Magnitude]'], Generic[T]):
         return call_numpy_method(self, 'copy', order=order)
 
     @overload
+    def diagonal[S: _NumpyScalar](
+        self: AffineQuantity[_DTypeValue[S]],
+        offset: SupportsIndex = 0,
+        axis1: SupportsIndex = 0,
+        axis2: SupportsIndex = 1,
+    ) -> AffineQuantity[_NumpyArrayOf[S]]: ...
+    @overload
+    def diagonal(
+        self: AffineQuantity[Array],
+        offset: SupportsIndex = 0,
+        axis1: SupportsIndex = 0,
+        axis2: SupportsIndex = 1,
+    ) -> AffineQuantity[NumpyArray]: ...
+    def diagonal(
+        self: AffineQuantity[Array],
+        offset: SupportsIndex = 0,
+        axis1: SupportsIndex = 0,
+        axis2: SupportsIndex = 1,
+    ) -> AffineQuantity[Array]:
+        """Select a diagonal with NumPy's view rules, retaining the coordinate."""
+        return call_numpy_method(self, 'diagonal', offset=offset, axis1=axis1, axis2=axis2)
+
+    @overload
     def mean(
         self: AffineQuantity[_DTypeValue[_FloatingScalar]],
         axis: None = None,
