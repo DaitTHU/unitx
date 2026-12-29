@@ -15,6 +15,7 @@ members of those objects, and the following documented module entries:
 | `unitx.math`, `unitx.statistics`, `unitx.time` | Documented functions |
 | `unitx.numpy` | Finite typed wrapped-input integration, gradient and like allocations |
 | `unitx.scipy`, `unitx.matplotlib` | Documented finite adapters; registration remains explicit |
+| `unitx.testing` | Numerical `assert_allclose` for linear quantities; NumPy loads on use |
 | `unitx.serialization` | `to_dict`, `from_dict` and their documented record schema |
 | `unitx.typing` | `Scalar`, `Array`, `Magnitude`, `NumpyArray`, `NumpyValue` |
 | `unitx.exceptions` | Exported exception and warning classes and their documented inheritance |

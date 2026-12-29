@@ -43,6 +43,7 @@ nav:
   - Scientific boundaries: scientific-boundaries.md
   - Array storage: array-storage.md
   - SciPy support: scipy.md
+  - Numerical assertions: testing.md
   - Matplotlib plots: matplotlib.md
   - Display and formatting: display.md
   - Scalar data exchange: serialization.md

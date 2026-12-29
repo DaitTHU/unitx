@@ -35,6 +35,7 @@ from unitx.quantity import quantity as decimal_quantity
 from unitx.scipy import simpson
 from unitx.serialization import from_dict, to_dict
 from unitx.si import SI, si
+from unitx.testing import assert_allclose
 from unitx.unitdefinition import PrefixFamily, PrefixPolicy
 
 installed = distribution('unitx')
@@ -47,6 +48,7 @@ assert find_spec('numpy') is None
 assert import_module('unitx.math') is math
 assert import_module('unitx.time') is time
 assert callable(simpson)
+assert callable(assert_allclose)
 assert import_module('unitx.statistics') is statistics
 average = statistics.mean([1 * si.m, 200 * si.cm, 3 * si.m])
 assert_type(average, Quantity[int | float | Fraction | Decimal])

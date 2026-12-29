@@ -18,6 +18,7 @@ Implementations are grouped by responsibility:
 | --- | --- |
 | `_numerics/` | Scalar protocols and number theory, exact scaling, linear conversion, optional NumPy kernels and annotations |
 | `numpy.py` / `numpy.pyi` | Finite public wrapped-input adapters and static overloads, using the existing NumPy dispatch |
+| `testing.py` | Lazy numerical assertions for linear quantities, with explicit unit/tolerance alignment and NumPy diagnostics |
 | `scipy.py` | Finite, lazily loaded SciPy integration at an explicit numerical boundary |
 | `matplotlib.py` | Optional, explicitly registered axis conversion at Matplotlib's numeric plotting boundary |
 | `_formatting/` | Unicode unit notation shared with the parser, and rich rendering |

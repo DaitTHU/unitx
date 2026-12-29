@@ -24,6 +24,18 @@ assert np.all(np.isclose(length, length.to(si.cm), atol=0))
 assert np.all(length.isclose(nearby, rel_tol=0, abs_tol=2e-6 * si.m))
 ```
 
+Use `unitx.testing.assert_allclose` for a unit-aware numerical assertion,
+including complex measurements. It aligns units and reports numerical errors
+and mismatching indices. Use `np.allclose` when a boolean result is needed.
+
+```python
+from unitx.testing import assert_allclose
+
+assert_allclose(nearby, length, rtol=0, atol=2e-6 * si.m)
+```
+
+See [numerical assertions](testing.md) for shape, tolerance and point boundaries.
+
 Selection branches and clipping bounds are physical operands. A bare zero is
 not a zero of arbitrary dimensions or an absolute point. Attach a compatible
 unit, or construct a point in the same coordinate family. By contrast,

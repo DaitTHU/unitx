@@ -27,6 +27,7 @@ reading about an older version.
 | Call unit-aware mathematical functions or read a clock | [Standard-library enhancements](stdlib.md) |
 | Compute scalar means, dispersion and paired statistics | [Scalar statistics](statistics.md) |
 | Calculate with arrays, masks, reductions and output buffers | [NumPy support](numpy.md) |
+| Assert numerical agreement with unit-aware tolerances and diagnostics | [Numerical assertions](testing.md) |
 | Use Bessel functions and Simpson integration | [SciPy support](scipy.md) |
 | Plot quantities with automatic axis conversion | [Matplotlib plots](matplotlib.md) |
 | Format text or export LaTeX, HTML and siunitx | [Display and formatting](display.md) |

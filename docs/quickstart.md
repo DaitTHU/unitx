@@ -26,6 +26,22 @@ arithmetic combines both the numbers and their units.
 
 `.to()` returns a quantity in the requested unit. Assign its result when you
 want to keep that representation. The original quantity is unchanged.
+
+For a dimensionless quantity, `.n` gives the number in `si.one`. For
+example, `25.0 * si.percent` stores 25.0 and represents the fraction 0.25.
+
+```pycon
+>>> fraction = 25.0 * si.percent
+>>> fraction.value
+25.0
+>>> fraction.n
+0.25
+>>> (50.0 * si.cm / (2.0 * si.m)).n
+0.25
+
+```
+
+Use `.to(si.one)` to keep a Quantity in the rest of the formula.
 For physical constants, import the uppercase `SI` namespace:
 
 ```pycon
@@ -145,6 +161,9 @@ The final distance is 12.0 m. One Quantity holds the whole array and one unit;
 NumPy handles shapes and broadcasting. The constructor and `.mean()` keep the
 Quantity interface visible to type checkers. Supported `np.mean(position)` also
 works at runtime, though NumPy's annotations may lose the wrapper.
+
+For a numerical regression test, [`unitx.testing.assert_allclose`](testing.md)
+accepts the quantities directly, including a tolerance such as `atol=1 * si.mm`.
 
 `.value_in(unit)` is the explicit numerical boundary used by the plot.
 `.value` reads numbers in the stored unit. `np.asarray(position)` raises an

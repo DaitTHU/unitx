@@ -546,7 +546,8 @@ atol or zero. Matching infinities are close; NaNs require equal_nan=True.
 For linear complex quantities, both formulas use the modulus of the complex
 difference. A complex infinity matches only an equal complex value. With
 `equal_nan=True`, two complex values containing NaN compare close, including
-when the NaNs occur in different components. Linear close comparisons enter at least float64 or complex128 **before
+when the NaNs occur in different components. Linear close comparisons and
+`unitx.testing.assert_allclose` enter at least float64 or complex128 **before
 unit conversion**, including for real tolerances. This avoids integer
 wraparound during alignment and subtraction. Extended precision is retained
 when present. Large integers may lose precision. Mixed NumPy
@@ -559,6 +560,15 @@ q.isclose(Quantity(a * 100, 'cm'), abs_tol=Quantity(1e-8, 'm'))
 voltage = Quantity(np.array([1 + 2j]), 'V')
 reference = Quantity(np.array([1000 + 2001j]), 'mV')
 assert np.allclose(voltage, reference, rtol=0, atol=Quantity(1.1, 'mV'))
+```
+
+For tests, [`unitx.testing.assert_allclose`](testing.md) takes linear
+Quantities directly and reports mismatching indices and the comparison unit.
+
+```python
+from unitx.testing import assert_allclose
+
+assert_allclose(voltage, reference, rtol=0, atol=Quantity(1.1, 'mV'))
 ```
 
 See the [typing guide](typing.md) for magnitude annotations, optional-dependency
