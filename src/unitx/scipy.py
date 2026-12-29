@@ -10,6 +10,7 @@ from ._numerics.numpy_typing import (
     _NumpyValueOf,
 )
 from ._operands import _Point
+from .affinequantity import AffineQuantity
 from .quantity import Quantity
 
 __all__ = ['jv', 'simpson']
@@ -73,22 +74,27 @@ def jv(v: _Coordinates, z: _Samples, /) -> Quantity[Array]:
 def simpson(
     y: _Samples,
     *,
-    x: _Coordinates | None = None,
+    x: _Coordinates | AffineQuantity[Array] | None = None,
     dx: _Coordinates = 1.0,
     axis: int = -1,
 ) -> Quantity[Array]:
     """Integrate linear samples with SciPy; return the sample unit times spacing.
 
-    `x` and `dx` are real numeric coordinates, bare or wrapped in Quantity.
-    Bare values are dimensionless. `dx` must be scalar and is ignored when
-    `x` is supplied. Shape, axis, sampling and numerical behavior follow SciPy.
-    Points, object arrays and implicit list/tuple magnitudes are unsupported.
+    `x` accepts real numeric coordinates, linear quantities or affine point
+    arrays. Affine coordinates contribute their difference unit, without their
+    origin. Bare values are dimensionless. `dx` must be a scalar difference
+    and is ignored when `x` is supplied. Shapes, axes and sampling follow SciPy.
+    Point samples, logarithmic coordinates and object/list arrays are unsupported.
     SciPy and NumPy load on first call; scalar core imports need neither.
     """
     import numpy as np  # pyright: ignore[reportMissingImports]
     from scipy.integrate import simpson as integrate  # pyright: ignore[reportMissingImports]
 
-    from ._numerics.numpy_operands import _is_supported_operand, _linear_parts
+    from ._numerics.numpy_operands import (
+        _integration_coordinates,
+        _is_supported_operand,
+        _linear_parts,
+    )
 
     if not _is_supported_operand(y):
         error_message = 'simpson requires numeric samples or a linear Quantity.'
@@ -96,9 +102,11 @@ def simpson(
     values, unit = _linear_parts(y)
     coordinate = dx if x is None else x
     if not _is_supported_operand(coordinate):
-        error_message = 'Integration coordinates must be real numeric values or linear quantities.'
+        error_message = 'Integration coordinates must be real numeric values or quantities.'
         raise TypeError(error_message)
-    spacing, spacing_unit = _linear_parts(coordinate)
+    spacing, spacing_unit = (
+        _linear_parts(coordinate) if x is None else _integration_coordinates(coordinate)
+    )
     if np.iscomplexobj(spacing):
         error_message = 'Integration coordinates must be real.'
         raise TypeError(error_message)

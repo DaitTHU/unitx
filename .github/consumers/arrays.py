@@ -594,11 +594,15 @@ def check_calculus_types(values: NDArray[np.float64]) -> None:
     signal = 2 * Quantity(values, si.A)
     assert_type(coordinate.to(si.ms), Quantity[NDArray[np.float64] | np.float64])
     assert_type(signal * coordinate, Quantity[NDArray[np.float64] | np.float64])
-    weights = unp.gradient(coordinate, axis=0)
-    weights[[0, -1]] /= 2
+    weights = unp.trapezoid_weights(coordinate)
+    assert_type(weights, Quantity[NDArray[np.float64]])
     integral = unp.trapezoid(signal, coordinate)
     assert np.sum(signal * weights).isclose(integral)
     points = AffineQuantity(values, si.degC)
+    point_weights = unp.trapezoid_weights(points)
+    assert_type(point_weights, Quantity[NDArray[np.float64]])
+    assert point_weights.unit == si.degC.delta_unit
+    np.testing.assert_array_equal(point_weights.value, weights.value)
     increments = cast(Quantity[Array], np.diff(points))
     assert increments.unit == si.degC.delta_unit
     assert np.diff(points, n=0) is points

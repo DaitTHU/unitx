@@ -76,7 +76,7 @@ def test_quickstart_plot(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize(
-    'guide', ['compatibility', 'creation', 'fft', 'histograms', 'methods', 'writes']
+    'guide', ['calculus', 'compatibility', 'creation', 'fft', 'histograms', 'methods', 'writes']
 )
 def test_numpy_documentation(guide: str) -> None:
     pytest.importorskip('numpy')

@@ -56,10 +56,15 @@ Native `scipy.integrate.simpson` converts its inputs to arrays without an
 applicable Quantity dispatch hook and still requires explicit numerical input.
 
 The adapter accepts numeric ndarrays/scalars and linear Quantities with one
-unit per array. Complex samples are supported; coordinates are real. Points,
-object arrays, custom array backends and implicit list/tuple magnitudes are
-unsupported. Bare inputs are dimensionless. With x, the result unit is
-`y.unit * x.unit`; without x it is `y.unit * dx.unit`, where dx must be scalar.
+unit per array. Complex samples are supported; coordinates are real. An
+AffineQuantity array is also accepted as x: its stored readings enter the
+kernel and its complete `x.unit.delta_unit` supplies the coordinate unit.
+The origin is never added, so changing it does not change the integral.
+Point-valued samples, logarithmic coordinates, object arrays, custom array
+backends and implicit list/tuple magnitudes are unsupported.
+Bare inputs are dimensionless. With linear x, the result unit is
+`y.unit * x.unit`; without x it is `y.unit * dx.unit`, where dx must be a scalar
+linear step. A scalar point cannot serve as dx or x.
 Bare spacing means dimensionless spacing. SciPy ignores dx when x is supplied,
 and so does the adapter. Axis, coordinate shapes, odd/even sample handling,
 nonuniform spacing, orientation and numerical errors follow SciPy.
@@ -71,6 +76,12 @@ x = np.linspace(0.0, 2.0, 5) * si.s
 y = np.linspace(0.0, 2.0, 5) ** 2 * si.W
 integral = simpson(y, x=x)
 np.testing.assert_allclose(integral.value_in(si.J), 8 / 3)
+
+from unitx import AffineQuantity, AffineUnit
+
+clock = AffineUnit(100 * si.s, delta_unit=si.ms)
+timestamps = AffineQuantity(np.linspace(0.0, 2000.0, 5), clock)
+np.testing.assert_allclose(simpson(y, x=timestamps).value_in(si.J), 8 / 3)
 ```
 
 Results have native NumPy magnitudes, including NumPy scalars for scalar
@@ -96,8 +107,10 @@ Run `python examples/nonlinear_fit.py` with `unitx[scipy]` installed.
 Amplitude and lifetime have different units. The solver vector contains their
 values relative to explicit scales of 1 V and 1 s; it is not one Quantity array.
 The callback reconstructs both parameters, evaluates the model with quantities,
-then exits through `(prediction - observations) / sigma` in coherent dimensionless
-values. Sigma is a known measurement standard deviation, so the objective is
+and passes `((prediction - observations) / sigma).n` to the solver. The
+`.n` property checks that the ratio is dimensionless and applies its unit
+scale, including when observations and sigma use different voltage units.
+Sigma is a known measurement standard deviation, so the objective is
 weighted least squares. Positive numerical bounds are in the selected parameter
 scales. The solver's `ftol`, `xtol` and `gtol` act on this normalized problem;
 they are not voltage or time tolerances.

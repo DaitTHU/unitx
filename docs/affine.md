@@ -168,3 +168,8 @@ with compatible point boundaries. See [statistics](numpy/statistics.md) and
 [interpolation](numpy/calculus.md) for the exact supported signatures.
 Indexed assignment and supported output operations stage conversion and casting
 before writing fixed-unit, fixed-dtype buffers. See [NumPy support](numpy.md).
+
+Affine arrays can supply the coordinate `x` in `np.trapezoid` and
+`unitx.scipy.simpson`. Samples `y` remain linear quantities; the result uses
+the sample unit times the coordinate's difference unit, independently of
+its origin. See [sampled integration](numpy/calculus.md).

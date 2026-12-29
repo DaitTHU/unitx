@@ -14,6 +14,7 @@ import numpy as np
 from .._coordinates.resolve import _Coordinate
 from .._coordinates.resolve import convert_point as convert
 from .._operands import _Point
+from ..affinequantity import AffineQuantity
 from ..exceptions import DimensionError, UnitOperationError
 from ..factor import Factor, one
 from ..quantity import Quantity
@@ -110,6 +111,17 @@ def _raw_linear_parts(value: Any) -> tuple[Any, Unit]:
 def _linear_parts(value: Any) -> tuple[Any, Unit]:
     raw, unit = _raw_linear_parts(value)
     return _numeric_value(raw), unit
+
+
+def _integration_coordinates(value: Any) -> tuple[Any, Unit]:
+    """Use affine readings and their difference unit, without applying the origin."""
+    if isinstance(value, AffineQuantity):
+        readings = _numeric_value(value.value)
+        if np.ndim(readings) == 0:
+            error_message = 'Integration requires an array of affine coordinates.'
+            raise TypeError(error_message)
+        return readings, value.unit.delta_unit
+    return _linear_parts(value)
 
 
 def _comparison_factors(left: Factor, right: Factor) -> tuple[Factor, Factor]:

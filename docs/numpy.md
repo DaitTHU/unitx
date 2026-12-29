@@ -232,7 +232,7 @@ functions, including exp/log. Python scalar arithmetic follows the separate [sca
 | cumsum | Preserve unit | axis, dtype, out |
 | argmin/nanargmin, argmax/nanargmax | Bare indices | axis, keepdims, out |
 | interp | Align linear or affine x to xp; retain fp's linear unit or affine coordinate | finite strictly increasing 1-D xp; compatible scalar left/right, period=None; no out |
-| trapezoid | Multiply ordinate and coordinate units | x, scalar dx, axis; no out |
+| trapezoid | Sample unit times coordinate difference unit | Linear samples; linear or affine x, scalar difference dx, axis; no out |
 | diff | Preserve linear unit; point inputs return differences for n > 0 | n, axis, compatible point/value prepend and append; no out |
 | gradient | Divide input difference unit by each coordinate difference unit | scalar difference spacings or coordinate arrays, axis, edge_order; no out |
 | isclose, allclose | Bare mask / Python bool | rtol, atol, equal_nan |
@@ -515,6 +515,9 @@ for fixed storage, indexed assignment, aliases and augmented operations.
 
 See [integration, differences and gradients](numpy/calculus.md) for
 `interp`, `trapezoid`, `diff`, `gradient`, coordinate spacing and result units.
+For several signals on a shared grid, use
+[`unitx.numpy.trapezoid_weights(x)`](numpy/calculus.md#reusable-trapezoidal-weights)
+to compute one set of weights for all the integrals.
 
 ## Masked sums and statistics
 

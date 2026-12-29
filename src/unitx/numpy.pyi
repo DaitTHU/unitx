@@ -506,7 +506,7 @@ type _Step = (
     Fractionable | complex | np.number[Any] | np.ndarray[tuple[()], np.dtype[np.number[Any]]]
 )
 type _LinearStep = _Step | Quantity[_Step]
-type _Coordinates = Array | Quantity[Array]
+type _Coordinates = Array | Quantity[Array] | AffineQuantity[Array]
 type _PointCoordinates = np.ndarray[tuple[int], np.dtype[np.number[Any]]]
 type _Spacing = (
     _Numeric
@@ -682,7 +682,9 @@ def trapezoid[S: np.inexact[Any]](
 @overload
 def trapezoid(
     y: Quantity[_DTypeValue[_Inexact]],
-    x: _DTypeValue[_Inexact] | Quantity[_DTypeValue[_Inexact]],
+    x: _DTypeValue[_Inexact]
+    | Quantity[_DTypeValue[_Inexact]]
+    | AffineQuantity[_DTypeValue[_Inexact]],
     dx: object = 1.0,
     axis: SupportsIndex = -1,
 ) -> Quantity[NDArray[_Inexact] | _Inexact]: ...
@@ -729,6 +731,19 @@ def trapezoid(
 def trapezoid(
     y: Quantity[Array], x: None = None, dx: _LinearStep = 1.0, axis: SupportsIndex = -1
 ) -> Quantity[NumpyValue]: ...
+
+type _WeightGrid[T: Array] = Quantity[T] | AffineQuantity[T]
+
+@overload
+def trapezoid_weights[S: np.floating[Any]](
+    x: _WeightGrid[_DTypeValue[S]],
+) -> Quantity[NDArray[S]]: ...
+@overload
+def trapezoid_weights(
+    x: _WeightGrid[_DTypeValue[np.integer[Any]]],
+) -> Quantity[NDArray[np.float64]]: ...
+@overload
+def trapezoid_weights(x: _WeightGrid[Array]) -> Quantity[NDArray[np.floating[Any]]]: ...
 
 type _SingleAxis = SupportsIndex | tuple[SupportsIndex]
 type _MultipleAxes = tuple[SupportsIndex, SupportsIndex, *tuple[SupportsIndex, ...]]

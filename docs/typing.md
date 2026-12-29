@@ -367,7 +367,7 @@ do not add blanket static inference for NumPy's function APIs.
 ### Finite typed NumPy entries
 
 The optional `unitx.numpy` module provides `is_array`, `interp`, `norm`,
-`trapezoid`, `gradient`, `zeros_like`, `ones_like`,
+`trapezoid`, `trapezoid_weights`, `gradient`, `zeros_like`, `ones_like`,
 `empty_like` and `full_like`.
 Import it explicitly with NumPy installed.
 
@@ -380,6 +380,8 @@ from unitx.si import si
 samples = Quantity(np.linspace(0.0, 1.0, 5), si.m)
 coordinates = Quantity(np.linspace(0.0, 2.0, 5), si.s)
 area = unp.trapezoid(samples, coordinates)
+weights = unp.trapezoid_weights(coordinates)
+assert (samples @ weights).isclose(area)
 slope = unp.gradient(samples, coordinates, axis=0)
 workspace = unp.zeros_like(samples)
 ```
@@ -424,6 +426,11 @@ measured = Quantity(np.array([3030.0, 4040.0], dtype=np.float64), si.mV)
 relative_error = (unp.norm(measured - reference) / unp.norm(reference)).n
 np.testing.assert_allclose(relative_error, 0.01)
 ```
+
+[`unp.trapezoid_weights(x)`](numpy/calculus.md#reusable-trapezoidal-weights)
+returns a linear Quantity holding an ndarray, even for a single sample.
+Floating coordinates retain their dtype and integer coordinates yield
+float64. Affine coordinates supply their complete difference unit.
 
 The explicit entries supply signatures that upstream NumPy functions cannot
 infer from arbitrary dispatch. Norms and integration require linear samples.

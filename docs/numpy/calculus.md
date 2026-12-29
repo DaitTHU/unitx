@@ -79,18 +79,33 @@ assert isinstance(reading, AffineQuantity) and reading.value == 30
 
 ## Trapezoidal integration
 
-`np.trapezoid(y, x=x)` accepts a Quantity for y, x, or both and returns a
-Quantity with unit `y.unit * x.unit`; bare inputs are dimensionless. With
+`np.trapezoid(y, x=x)` accepts linear samples y and linear or affine coordinate
+arrays x. Linear coordinates give the result unit `y.unit * x.unit`; an
+AffineQuantity contributes its complete `x.unit.delta_unit` instead. The kernel
+uses stored readings, without adding the coordinate origin, so changing the
+origin does not change the integral. Point-valued y and logarithmic coordinate
+x are unsupported. Bare inputs are dimensionless. With
 `x=None`, scalar `dx` supplies the coordinate unit instead (default: dimensionless
-1). NumPy dispatches this function on y and x, so at least one of those must be
-a Quantity to enter its handler. When only dx is a Quantity and y is a plain
+1). This step must be linear; a scalar point cannot serve as dx or x.
+NumPy dispatches this function on y and x, so at least one of those must be
+a Quantity or AffineQuantity to enter its handler. When only dx is a Quantity and y is a plain
 numeric array, NumPy's native arithmetic also works, finishing with the
-Quantity `sum` method. This returns the spacing unit; it does not extend
-point-coordinate integration.
+Quantity `sum` method. This returns the spacing unit.
 Explicit x makes dx irrelevant. Numeric arrays, scalar spacing, axis handling,
 coordinate order (including reversed or nonmonotonic x), broadcasting, and
 empty intervals follow [NumPy trapezoid](https://numpy.org/doc/stable/reference/generated/numpy.trapezoid.html).
 No coordinate sorting, interpolation, dtype option, or output buffer is added.
+
+```python
+from unitx import AffineQuantity, AffineUnit
+
+clock = AffineUnit(Quantity(100, 's'), delta_unit=Unit('ms'))
+timestamps = AffineQuantity(np.array([0.0, 500, 1000]), clock)
+power = Quantity(np.array([2.0, 2, 2]), 'W')
+energy = np.trapezoid(power, x=timestamps)
+assert energy.isclose(Quantity(2, 'J'))
+assert energy.isclose(np.trapezoid(power, x=timestamps - timestamps[0]))
+```
 
 ## Differences and gradients
 
@@ -147,29 +162,36 @@ assert np.trapezoid(velocity, time).isclose(distance[-1] - distance[0])
 
 ## Reusable trapezoidal weights
 
-For repeated weighted sums or contractions on a real one-dimensional grid of
-at least two samples, compute weights with gradient and halve the endpoints:
+Use `unitx.numpy.trapezoid_weights(x)` when several signals share a sampling
+grid. Each interval contributes half its signed width to each endpoint.
+For an interior sample at index `i`, the two contributions give
+`(x[i+1] - x[i-1]) / 2`. The first and last samples each receive half
+of their one adjacent interval. No sorting takes place, so a repeated
+coordinate contributes a zero interval and a reversed interval contributes
+negative weight. An empty grid gives an empty array. A single sample has
+zero weight.
 
 ```python
+from unitx.testing import assert_allclose
+
 time = Quantity(np.array([0.0, 1, 3, 6]), 's')
-current = Quantity(np.array([0.0, 2, 6, 12]), 'A')
-weights = np.gradient(time, axis=0)
-weights[[0, -1]] /= 2
+current = Quantity(np.array([[0.0, 2, 6, 12], [2.0, 2, 2, 2]]), 'A')
+weights = unp.trapezoid_weights(time)
 np.testing.assert_allclose(weights.value, [0.5, 1.5, 2.5, 1.5])
-assert np.sum(current * weights).isclose(np.trapezoid(current, time))
+charge = current @ weights
+assert_allclose(charge, Quantity(np.array([36.0, 12.0]), 'C'))
+assert_allclose(charge, unp.trapezoid(current, time, axis=-1))
 ```
 
-With no spacing argument and the default `edge_order=1`, interior gradient
-entries are `(x[i+1] - x[i-1]) / 2`, half the sum of adjacent intervals.
-Endpoints are full one-sided intervals, so their halving is essential.
-This is mathematically equivalent to trapezoidal weights; floating-point
-rounding order can differ from interval-by-interval integration.
-Decreasing and nonmonotonic coordinates retain their interval signs.
-Gradient needs at least two samples; handle empty/singleton grids locally
-only when the calculation requires them. Point coordinates return difference
-weights; logarithmic readings are not implicitly mapped to physical values.
+Supply a one-dimensional Quantity or AffineQuantity of finite real coordinates.
+The result is a linear Quantity in the complete coordinate unit or, for affine
+points, the complete difference unit. An affine origin cancels from every
+width. Logarithmic points require an explicit conversion first.
 
-For a single integral, use `np.trapezoid`, following the linear integration
-contract above. NumPy function stubs retain the [documented typing limits](../typing.md#numpy-magnitude-types).
+Floating grids retain their precision. Integer widths are computed before
+conversion to float64, so large timestamps can still resolve small intervals.
+The weighted sum and interval-by-interval integration are mathematically
+equivalent, but their rounding and overflow behavior can differ. For a single
+integral, `np.trapezoid` or `unp.trapezoid` also supports multidimensional grids.
 
 [NumPy overview and support matrix](../numpy.md) · [Documentation index](../README.md)

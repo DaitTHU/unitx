@@ -11,7 +11,7 @@ from typing import Any, Literal, SupportsIndex
 
 import numpy as np
 
-from ._numerics.numpy_operands import _is_numpy_magnitude
+from ._numerics.numpy_operands import _integration_coordinates, _is_numpy_magnitude
 from ._operands import _Point
 from .affinequantity import AffineQuantity
 from .quantity import Quantity
@@ -25,6 +25,7 @@ __all__ = [
     'norm',
     'ones_like',
     'trapezoid',
+    'trapezoid_weights',
     'zeros_like',
 ]
 
@@ -138,14 +139,36 @@ def trapezoid(y: Any, x: Any = None, dx: Any = 1.0, axis: int = -1) -> Any:
     """Integrate linear Quantity samples, returning sample unit times coordinate unit.
 
     With `x`, its unit supplies the coordinate unit and `dx` is ignored.
-    Otherwise `dx` must be scalar; bare spacing is dimensionless. Numerical
-    shapes, axis, orientation and sampling follow `numpy.trapezoid`. Points
-    are unsupported. See `docs/numpy/calculus.md` for the runtime contract.
+    Affine coordinate arrays supply their complete difference unit; their
+    origin does not enter the result. Otherwise `dx` is a scalar difference;
+    bare spacing is dimensionless. Point samples and logarithmic coordinates
+    are unsupported. Shapes and sampling follow `numpy.trapezoid`.
+    See `docs/numpy/calculus.md` for the runtime contract.
     """
     if not isinstance(y, Quantity):
         error_message = 'trapezoid requires linear Quantity samples.'
         raise TypeError(error_message)
     return np.trapezoid(y, x=x, dx=dx, axis=axis)
+
+
+def trapezoid_weights(x: Any) -> Any:
+    """Return signed trapezoidal weights for a finite real one-dimensional grid.
+
+    Each interval contributes half its width to both endpoints in input order.
+    Linear and affine coordinates yield a Quantity in their difference unit.
+    Empty grids give empty weights and a single sample has zero weight.
+    Floating dtypes retain their precision and integer grids yield float64.
+    """
+    from ._numerics.numpy import trapezoid_weights_magnitude
+
+    if not isinstance(x, (Quantity, AffineQuantity)):
+        error_message = 'trapezoid_weights requires a Quantity or affine point grid.'
+        raise TypeError(error_message)
+    if not is_array(x, ndim=1):
+        error_message = 'trapezoid_weights requires a one-dimensional coordinate array.'
+        raise ValueError(error_message)
+    values, unit = _integration_coordinates(x)
+    return Quantity(trapezoid_weights_magnitude(values), unit)
 
 
 def gradient(f: Any, *varargs: Any, axis: Any = None, edge_order: Literal[1, 2] = 1) -> Any:

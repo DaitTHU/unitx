@@ -40,6 +40,7 @@ from .numpy_operands import (
     _boolean_condition,
     _comparison_factors,
     _delta_unit,
+    _integration_coordinates,
     _is_numpy_magnitude,
     _is_supported_operand,
     _linear_comparison_values,
@@ -1343,24 +1344,56 @@ def _interp(
     return _wrap(np.interp(query, coordinates, samples, **boundaries), sample_unit)
 
 
+def trapezoid_weights_magnitude(x: np.ndarray) -> np.ndarray:
+    """Half the span between each sample's two neighbours, clamped at the ends."""
+    if np.iscomplexobj(x):
+        error_message = 'Trapezoidal coordinates must be real.'
+        raise TypeError(error_message)
+    if not np.all(np.isfinite(x)):
+        error_message = 'Trapezoidal coordinates must be finite.'
+        raise ValueError(error_message)
+    if x.size < 2:
+        return np.zeros(x.shape, dtype=x.dtype if x.dtype.kind == 'f' else np.float64)
+
+    # Shift signed integers by 2**63 by flipping the sign bit. Then even the
+    # full span from int64.min to int64.max fits in an unsigned difference.
+    if x.dtype.kind == 'i':
+        x = x.astype(np.int64, copy=False).view(np.uint64) ^ np.uint64(1 << 63)
+    padded = np.pad(x, 1, mode='edge')
+    left, right = padded[:-2], padded[2:]
+    if x.dtype.kind == 'u':
+        span = np.maximum(left, right) - np.minimum(left, right)
+        weights = span.astype(np.float64) / 2
+        weights[right < left] *= -1
+        return weights
+
+    # Subtract first to preserve small and subnormal intervals. Only halve
+    # the operands first when their full span exceeds the floating range.
+    with np.errstate(over='ignore'):
+        weights = (right - left) / 2
+    overflow = np.isinf(weights)
+    if np.any(overflow):
+        weights[overflow] = right[overflow] / 2 - left[overflow] / 2
+    return weights
+
+
 def _trapezoid(y: Any, x: Any = None, dx: Any = 1.0, axis: int = -1) -> Any:
     if not _is_supported_operand(y):
         return NotImplemented
-    value, unit = _operand_parts(y)
+    value, unit = _linear_parts(y)
     if x is None:
         if not _is_supported_operand(dx):
             return NotImplemented
-        spacing, coordinate_unit = _operand_parts(dx)
+        spacing, coordinate_unit = _linear_parts(dx)
         if np.ndim(spacing) != 0:
-            raise TypeError('dx must be a numeric scalar or scalar Quantity.')
+            error_message = 'dx must be a numeric scalar or scalar Quantity.'
+            raise TypeError(error_message)
         result = np.trapezoid(value, dx=spacing, axis=axis)
     else:
         if not _is_supported_operand(x):
             return NotImplemented
-        coordinates, coordinate_unit = _operand_parts(x)
+        coordinates, coordinate_unit = _integration_coordinates(x)
         result = np.trapezoid(value, x=coordinates, axis=axis)
-    if isinstance(unit, _Coordinate) or isinstance(coordinate_unit, _Coordinate):
-        raise TypeError('Integration requires explicit physical units for affine coordinates.')
     return _wrap(result, unit * coordinate_unit)
 
 

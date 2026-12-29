@@ -123,7 +123,7 @@ def test_scipy_simpson_invalid_samples() -> None:
         simpson([1.0, 2.0, 3.0])
 
 
-@pytest.mark.parametrize('argument', ['y', 'x', 'dx'])
+@pytest.mark.parametrize('argument', ['y', 'dx'])
 def test_scipy_simpson_invalid_point(argument: str) -> None:
     kwargs = {argument: AffineQuantity(1, 'K')}
     if argument != 'y':
@@ -147,3 +147,34 @@ def test_scipy_simpson_invalid_complex_coordinates(kwargs: dict[str, Any]) -> No
 def test_scipy_simpson_invalid_coordinates(argument: str) -> None:
     with pytest.raises(TypeError, match='coordinates must be real numeric'):
         simpson(Quantity(np.ones(3), 'W'), **{argument: [1.0, 2.0, 3.0]})
+
+
+@pytest.mark.parametrize('origin', [100, 10**300])
+@pytest.mark.parametrize('reverse', [False, True])
+def test_scipy_simpson_affine_coordinates(origin: int, reverse: bool) -> None:
+    from unitx import AffineUnit
+
+    coordinates = np.array([0.0, 1.0, 3.0, 4.0, 5.0], dtype=np.float32)
+    samples = np.stack((coordinates**2, coordinates**3)) * (1 + 2j)
+    if reverse:
+        coordinates, samples = coordinates[::-1], samples[:, ::-1]
+    delta = Factor(2) * si.ms
+    time = AffineQuantity(coordinates, AffineUnit(origin * si.s, delta_unit=delta))
+    power = Quantity(samples, si.W)
+    result = simpson(power, x=time, dx=object())
+    assert result.unit == si.W * delta
+    np.testing.assert_array_equal(result.value, integrate.simpson(samples, x=coordinates))
+    np.testing.assert_array_equal(result.value, simpson(power, x=time - time[0]).value)
+    assert simpson(samples, x=time).unit == delta
+
+
+def test_scipy_simpson_invalid_scalar_point() -> None:
+    with pytest.raises(TypeError, match='array of affine coordinates'):
+        simpson(Quantity(np.ones(3), si.W), x=AffineQuantity(1, si.s))
+
+
+def test_scipy_simpson_invalid_logarithmic_coordinates() -> None:
+    from unitx import LogQuantity
+
+    with pytest.raises(TypeError, match='requires linear quantities'):
+        simpson(Quantity(np.ones(3), si.W), x=LogQuantity(np.arange(3.0), si.dBm))

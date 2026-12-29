@@ -109,3 +109,46 @@ def test_trapezoid_foreign_protocol() -> None:
 
     q = Quantity(np.arange(3.0), 'm')
     assert np.trapezoid(q, Foreign()) == 'foreign dispatched'
+
+
+@pytest.mark.parametrize('origin', [Quantity(100, 's'), Quantity(10**300, 's')])
+@pytest.mark.parametrize('reverse', [False, True])
+def test_trapezoid_affine_coordinates(origin: Quantity[int], reverse: bool) -> None:
+    from unitx import AffineQuantity, AffineUnit
+
+    delta = Factor(2) * Unit('ms')
+    coordinates = np.array([0.0, 2.0, 5.0])
+    samples = np.array([[1.0, 2.0, 4.0], [2.0, 3.0, 5.0]]) * (1 + 2j)
+    if reverse:
+        coordinates, samples = coordinates[::-1], samples[:, ::-1]
+    x = AffineQuantity(coordinates, AffineUnit(origin, delta_unit=delta))
+    y = Quantity(samples, 'W')
+    result = np.trapezoid(y=y, x=x, dx=object())
+    assert result.unit == y.unit * delta
+    np.testing.assert_array_equal(result.value, np.trapezoid(samples, coordinates))
+    np.testing.assert_array_equal(result.value, np.trapezoid(y, x=x - x[0]).value)
+    bare = np.trapezoid(samples, x=x)
+    assert bare.unit == delta
+    np.testing.assert_array_equal(bare.value, result.value)
+
+
+def test_trapezoid_invalid_scalar_point() -> None:
+    from unitx import AffineQuantity
+
+    with pytest.raises(TypeError, match='array of affine coordinates'):
+        np.trapezoid(Quantity(np.ones(3), 'W'), x=AffineQuantity(1, 's'))
+
+
+def test_trapezoid_invalid_point_spacing() -> None:
+    from unitx import AffineQuantity
+
+    with pytest.raises(TypeError, match='requires linear quantities'):
+        np.trapezoid(Quantity(np.ones(3), 'W'), dx=AffineQuantity(1, 's'))
+
+
+def test_trapezoid_invalid_logarithmic_coordinates() -> None:
+    from unitx import LogQuantity
+    from unitx.si import si
+
+    with pytest.raises(TypeError, match='requires linear quantities'):
+        np.trapezoid(Quantity(np.ones(3), 'W'), x=LogQuantity(np.arange(3.0), si.dBm))
