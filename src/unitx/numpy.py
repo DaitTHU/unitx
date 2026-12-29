@@ -13,12 +13,14 @@ import numpy as np
 
 from ._numerics.numpy_operands import _is_numpy_magnitude
 from ._operands import _Point
+from .affinequantity import AffineQuantity
 from .quantity import Quantity
 
 __all__ = [
     'empty_like',
     'full_like',
     'gradient',
+    'interp',
     'is_array',
     'norm',
     'ones_like',
@@ -115,6 +117,21 @@ def full_like(
     """
     _require_quantity(a)
     return np.full_like(a, fill_value, dtype, order, subok, shape, device=device)
+
+
+def interp(
+    x: Any, xp: Any, fp: Any, left: Any = None, right: Any = None, period: None = None
+) -> Any:
+    """Interpolate linear Quantity or affine point samples with `numpy.interp`.
+
+    Query coordinates `x` align to the increasing grid `xp`. The result
+    retains the unit or coordinate of `fp`. Boundary values must be compatible
+    with the samples. Only `period=None` is supported.
+    """
+    if not isinstance(fp, (Quantity, AffineQuantity)):
+        error_message = 'interp requires linear Quantity or affine point samples.'
+        raise TypeError(error_message)
+    return np.interp(x, xp, fp, left=left, right=right, period=period)
 
 
 def trapezoid(y: Any, x: Any = None, dx: Any = 1.0, axis: int = -1) -> Any:

@@ -1,6 +1,6 @@
 from decimal import Decimal
 from fractions import Fraction
-from typing import Any, Literal, Protocol, SupportsIndex, TypeGuard, TypeVar, overload
+from typing import Any, Literal, Never, Protocol, SupportsIndex, TypeGuard, TypeVar, overload
 
 import numpy as np
 from numpy.typing import DTypeLike, NDArray
@@ -523,6 +523,155 @@ _Inexact = TypeVar(
     np.complex128,
 )
 
+# Interpolation uses double precision. Scalar queries include NumPy scalars,
+# while an ndarray with unknown rank may yield either a scalar or an array.
+type _InterpReal = np.integer[Any] | np.floating[Any]
+type _InterpCoordinate[T: Magnitude] = T | Quantity[T] | AffineQuantity[T]
+type _InterpScalar = _InterpCoordinate[Fractionable | _InterpReal]
+type _InterpSequence = list[Any] | tuple[Any, ...]
+type _InterpQuery = _InterpCoordinate[Fractionable | Array] | _InterpSequence
+type _InterpGrid = _InterpCoordinate[Array] | _InterpSequence
+type _InterpPointBoundary = AffineQuantity[
+    Fractionable | _InterpReal | np.ndarray[tuple[()], np.dtype[_InterpReal]]
+]
+
+# An unknown NumPy dtype (Any) also matches the first concrete overload.
+# Never matches no concrete dtype, so handle that ambiguity before real samples.
+@overload
+def interp(
+    x: _InterpScalar,
+    xp: _InterpGrid,
+    fp: Quantity[_DTypeValue[Never]],
+    left: _LinearStep | None = None,
+    right: _LinearStep | None = None,
+    period: None = None,
+) -> Quantity[np.float64 | np.complex128]: ...
+@overload
+def interp(
+    x: _InterpSequence,
+    xp: _InterpGrid,
+    fp: Quantity[_DTypeValue[Never]],
+    left: _LinearStep | None = None,
+    right: _LinearStep | None = None,
+    period: None = None,
+) -> Quantity[NDArray[np.float64 | np.complex128]]: ...
+@overload
+def interp(
+    x: _InterpQuery,
+    xp: _InterpGrid,
+    fp: Quantity[_DTypeValue[Never]],
+    left: _LinearStep | None = None,
+    right: _LinearStep | None = None,
+    period: None = None,
+) -> Quantity[NDArray[np.float64 | np.complex128] | np.float64 | np.complex128]: ...
+@overload
+def interp(
+    x: _InterpScalar,
+    xp: _InterpGrid,
+    fp: Quantity[_DTypeValue[_InterpReal]],
+    left: _LinearStep | None = None,
+    right: _LinearStep | None = None,
+    period: None = None,
+) -> Quantity[np.float64]: ...
+@overload
+def interp(
+    x: _InterpSequence,
+    xp: _InterpGrid,
+    fp: Quantity[_DTypeValue[_InterpReal]],
+    left: _LinearStep | None = None,
+    right: _LinearStep | None = None,
+    period: None = None,
+) -> Quantity[NDArray[np.float64]]: ...
+@overload
+def interp(
+    x: _InterpQuery,
+    xp: _InterpGrid,
+    fp: Quantity[_DTypeValue[_InterpReal]],
+    left: _LinearStep | None = None,
+    right: _LinearStep | None = None,
+    period: None = None,
+) -> Quantity[NDArray[np.float64] | np.float64]: ...
+@overload
+def interp(
+    x: _InterpScalar,
+    xp: _InterpGrid,
+    fp: Quantity[_DTypeValue[np.complexfloating[Any, Any]]],
+    left: _LinearStep | None = None,
+    right: _LinearStep | None = None,
+    period: None = None,
+) -> Quantity[np.complex128]: ...
+@overload
+def interp(
+    x: _InterpSequence,
+    xp: _InterpGrid,
+    fp: Quantity[_DTypeValue[np.complexfloating[Any, Any]]],
+    left: _LinearStep | None = None,
+    right: _LinearStep | None = None,
+    period: None = None,
+) -> Quantity[NDArray[np.complex128]]: ...
+@overload
+def interp(
+    x: _InterpQuery,
+    xp: _InterpGrid,
+    fp: Quantity[_DTypeValue[np.complexfloating[Any, Any]]],
+    left: _LinearStep | None = None,
+    right: _LinearStep | None = None,
+    period: None = None,
+) -> Quantity[NDArray[np.complex128] | np.complex128]: ...
+@overload
+def interp(
+    x: _InterpScalar,
+    xp: _InterpGrid,
+    fp: Quantity[Array],
+    left: _LinearStep | None = None,
+    right: _LinearStep | None = None,
+    period: None = None,
+) -> Quantity[np.float64 | np.complex128]: ...
+@overload
+def interp(
+    x: _InterpSequence,
+    xp: _InterpGrid,
+    fp: Quantity[Array],
+    left: _LinearStep | None = None,
+    right: _LinearStep | None = None,
+    period: None = None,
+) -> Quantity[NDArray[np.float64 | np.complex128]]: ...
+@overload
+def interp(
+    x: _InterpQuery,
+    xp: _InterpGrid,
+    fp: Quantity[Array],
+    left: _LinearStep | None = None,
+    right: _LinearStep | None = None,
+    period: None = None,
+) -> Quantity[NDArray[np.float64 | np.complex128] | np.float64 | np.complex128]: ...
+@overload
+def interp(
+    x: _InterpScalar,
+    xp: _InterpGrid,
+    fp: AffineQuantity[Array],
+    left: _InterpPointBoundary | None = None,
+    right: _InterpPointBoundary | None = None,
+    period: None = None,
+) -> AffineQuantity[np.float64]: ...
+@overload
+def interp(
+    x: _InterpSequence,
+    xp: _InterpGrid,
+    fp: AffineQuantity[Array],
+    left: _InterpPointBoundary | None = None,
+    right: _InterpPointBoundary | None = None,
+    period: None = None,
+) -> AffineQuantity[NDArray[np.float64]]: ...
+@overload
+def interp(
+    x: _InterpQuery,
+    xp: _InterpGrid,
+    fp: AffineQuantity[Array],
+    left: _InterpPointBoundary | None = None,
+    right: _InterpPointBoundary | None = None,
+    period: None = None,
+) -> AffineQuantity[NDArray[np.float64] | np.float64]: ...
 @overload
 def trapezoid[S: np.inexact[Any]](
     y: Quantity[_DTypeValue[S]],

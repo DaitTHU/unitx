@@ -163,5 +163,8 @@ coordinate, standard deviation returns a difference, and variance returns its
 squared unit. Arithmetic reductions such as summing points are unsupported.
 Weighted `np.average` and the quantile/percentile functions also preserve
 the point coordinate; their weights and probabilities are dimensionless.
+`np.interp` accepts affine query/sample coordinates and affine sample values,
+with compatible point boundaries. See [statistics](numpy/statistics.md) and
+[interpolation](numpy/calculus.md) for the exact supported signatures.
 Indexed assignment and supported output operations stage conversion and casting
 before writing fixed-unit, fixed-dtype buffers. See [NumPy support](numpy.md).

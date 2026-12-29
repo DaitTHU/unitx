@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from fractions import Fraction
 from typing import TYPE_CHECKING
 
@@ -13,7 +13,7 @@ from unitx._numerics import Magnitude
 
 np = pytest.importorskip('numpy')
 
-from unitx import AffineQuantity, LogQuantity, Quantity, Unit  # noqa: E402
+from unitx import AffineQuantity, AffineUnit, LogQuantity, Quantity, Unit  # noqa: E402
 from unitx.exceptions import DimensionError  # noqa: E402
 from unitx.factor import Factor  # noqa: E402
 
@@ -160,10 +160,10 @@ def test_numpy_interp_invalid_boundary(name: str, boundary: object) -> None:
 
 
 @pytest.mark.parametrize('name', ['x', 'xp', 'fp', 'left', 'right'])
-@pytest.mark.parametrize('point', [AffineQuantity(1, 'K'), LogQuantity(1, 'dBm')])
+@pytest.mark.parametrize('point', [LogQuantity(1, 'dBm')])
 def test_numpy_interp_invalid_point(name: str, point: object) -> None:
     inputs = {'x': 0.5, 'xp': np.array([0, 1]), 'fp': Quantity(np.array([2, 4]), 'm'), name: point}
-    with pytest.raises(TypeError, match='linear quantities or differences'):
+    with pytest.raises(TypeError, match='logarithmic points'):
         np.interp(**inputs)
 
 
@@ -225,3 +225,114 @@ def test_numpy_interp_foreign_protocol() -> None:
             return 'foreign dispatched'
 
     assert np.interp(Foreign(), [0, 1], Quantity(np.array([2, 4]), 'm')) == 'foreign dispatched'
+
+
+def test_numpy_interp_affine_coordinates_and_samples() -> None:
+    clock = AffineUnit(Quantity(100, 's'), delta_unit=Unit('s', scale=Factor(2)))
+    sample_time = AffineQuantity(np.array([0, 1, 3], dtype=np.uint8), clock)
+    query_clock = AffineUnit(Quantity(99, 's'), delta_unit='ms')
+    queries = AffineQuantity(np.array([[-1000, 1000, 3000], [5000, 7000, 9000]]), query_clock)
+    readings = AffineQuantity(np.array([0, 20, 60], dtype=np.uint8), 'degC')
+    result = np.interp(
+        x=queries,
+        xp=sample_time,
+        fp=readings,
+        left=AffineQuantity(263.15, 'K'),
+        right=AffineQuantity(353.15, 'K'),
+    )
+    assert isinstance(result, AffineQuantity) and result.unit is readings.unit
+    np.testing.assert_allclose(result.value, [[-10, 0, 20], [40, 60, 80]])
+    alternative = np.interp(
+        queries.to('s'),
+        sample_time.to('s'),
+        readings.to('K'),
+        left=AffineQuantity(-10, 'degC'),
+        right=AffineQuantity(80, 'degC'),
+    )
+    np.testing.assert_allclose(result.to('K').value, alternative.value)
+    np.testing.assert_array_equal(sample_time.value, [0, 1, 3])
+    np.testing.assert_array_equal(readings.value, [0, 20, 60])
+
+
+def test_numpy_interp_affine_families_are_independent() -> None:
+    points = AffineQuantity(np.array([0.0, 100]), 'degC')
+    result = np.interp(0.25, [0, 1], points)
+    assert isinstance(result, AffineQuantity) and result.value == 25
+    result = np.interp(
+        AffineQuantity(0.25, 's'),
+        AffineQuantity(np.array([0.0, 1]), 's'),
+        Quantity(np.array([0.0, 4]), 'V'),
+    )
+    assert isinstance(result, Quantity) and result == Quantity(1, 'V')
+
+
+def test_numpy_interp_affine_numeric_conversion() -> None:
+    clock = AffineUnit(Quantity(0, 's'), delta_unit='s')
+    finer = AffineUnit(Quantity(0, 's'), delta_unit='ms')
+    samples = AffineQuantity(np.array([0.0, 1000]), finer)
+    with localcontext() as context:
+        context.prec = 2
+        query = AffineQuantity(Decimal('0.333333333'), clock)
+        result = np.interp(query, samples, Quantity(np.array([0.0, 1]), 'V'))
+    np.testing.assert_allclose(result.value, 0.333333333, rtol=0, atol=1e-15)
+    # Both the coordinate and endpoint conversion occur before integer scaling.
+    q = AffineQuantity(np.array([3], dtype=np.uint8), 'm')
+    xp = AffineQuantity(np.array([0, 400]), 'cm')
+    fp = AffineQuantity(np.array([0, 400]), 'cm')
+    np.testing.assert_allclose(np.interp(q, xp, fp).value, [300])
+    boundary = AffineQuantity(np.array(3, dtype=np.uint8), 'm')
+    np.testing.assert_allclose(np.interp(AffineQuantity(5, 'm'), xp, fp, right=boundary).value, 300)
+
+
+@pytest.mark.parametrize('family', ['bare', 'linear', 'affine'])
+@pytest.mark.parametrize('value', [-(10**20), 10**20])
+def test_numpy_interp_large_integer_query(family: str, value: int) -> None:
+    query: object = value
+    coordinates: object = np.array([0.0, 1])
+    if family == 'linear':
+        query = Quantity(value, 's')
+        coordinates = Quantity(np.array([0.0, 1]), 's')
+    elif family == 'affine':
+        query = AffineQuantity(value, 's')
+        coordinates = AffineQuantity(np.array([0.0, 1]), 's')
+    result = np.interp(query, coordinates, Quantity(np.array([2.0, 4]), 'V'))
+    assert result == Quantity(2 if value < 0 else 4, 'V')
+
+
+@pytest.mark.parametrize('family', ['bare', 'linear', 'affine'])
+@pytest.mark.parametrize('side', ['left', 'right'])
+def test_numpy_interp_large_integer_boundary(family: str, side: str) -> None:
+    value = 10**20
+    boundary: object = value
+    samples: object = Quantity(np.array([2.0, 4]), '')
+    if family == 'linear':
+        boundary = Quantity(value, 'V')
+        samples = Quantity(np.array([2.0, 4]), 'V')
+    elif family == 'affine':
+        boundary = AffineQuantity(value, 'K')
+        samples = AffineQuantity(np.array([2.0, 4]), 'K')
+    result = np.interp(-1 if side == 'left' else 2, [0.0, 1], samples, **{side: boundary})
+    assert result.value == float(value)
+    assert type(result) is type(samples) and result.unit == samples.unit
+
+
+@pytest.mark.parametrize('role', ['x', 'xp', 'left', 'right'])
+def test_numpy_interp_invalid_affine_difference(role: str) -> None:
+    arguments = {
+        'x': AffineQuantity(0.5, 's'),
+        'xp': AffineQuantity(np.array([0.0, 1]), 's'),
+        'fp': AffineQuantity(np.array([20.0, 40]), 'degC'),
+        role: Quantity(np.array([0.0, 1]), 's') if role == 'xp' else Quantity(0, 's'),
+    }
+    with pytest.raises(TypeError, match='mix'):
+        np.interp(**arguments)
+
+
+def test_numpy_interp_invalid_affine_boundary_for_linear_samples() -> None:
+    with pytest.raises(TypeError, match='mix'):
+        np.interp(-1, [0, 1], Quantity(np.array([1, 2]), 'K'), left=AffineQuantity(0, 'K'))
+
+
+def test_numpy_interp_invalid_affine_coordinate_order() -> None:
+    with pytest.raises(ValueError, match='strictly increasing'):
+        np.interp(AffineQuantity(0.5, 's'), AffineQuantity(np.array([1.0, 0]), 's'), [0, 1])

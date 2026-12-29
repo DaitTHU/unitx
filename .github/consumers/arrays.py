@@ -5,7 +5,7 @@ from typing import Any, assert_type, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from unitx import AffineQuantity, LogQuantity, LogUnit, Quantity, Unit
+from unitx import AffineQuantity, AffineUnit, LogQuantity, LogUnit, Quantity, Unit
 from unitx import math as unitx_math
 from unitx import numpy as unp
 from unitx.cgs import emu, esu, gaussian, hl
@@ -763,3 +763,38 @@ def check_scalar_formula(values: NDArray[np.float64]) -> np.float64:
 
 
 np.testing.assert_allclose(check_scalar_formula(np.array([3.0, 4.0])), 14)
+
+
+def check_affine_statistics_and_interpolation() -> None:
+    temperatures = AffineQuantity(np.array([0.0, 100.0]), si.degC)
+    average = cast(AffineQuantity[Array], np.average(a=temperatures, weights=[1, 3]))
+    quartile = cast(AffineQuantity[Array], np.quantile(a=temperatures, q=0.75))
+    assert average == quartile == 75 @ si.degC
+    clock = AffineUnit(1000 * si.s, delta_unit=si.s)
+    timestamps = AffineQuantity(np.array([0.0, 2.0]), clock)
+    midpoint = unp.interp(1001000 @ si.ms, timestamps, temperatures)
+    assert_type(midpoint, AffineQuantity[np.float64])
+    assert midpoint == 50 @ si.degC
+
+
+check_affine_statistics_and_interpolation()
+
+
+def check_array_calculations(data: NDArray[np.complex128]) -> None:
+    signal = Quantity(data, si.V)
+    cumulative = signal.conj().cumsum(axis=1)
+    assert_type(cumulative, Quantity[NDArray[np.complex128]])
+    trace = cumulative.diagonal().copy()
+    assert_type(trace, Quantity[NDArray[np.complex128]])
+    assert trace.unit == signal.unit
+    np.testing.assert_array_equal(trace.value, data.conj().cumsum(axis=1).diagonal())
+    rows = signal.sum(axis=1)
+    assert unp.is_array(rows, ndim=1)
+    assert_type(rows, Quantity[NDArray[np.complex128]])
+    sample = unp.interp(500 * si.ms, Quantity(np.arange(2), si.s), rows)
+    assert_type(sample, Quantity[np.complex128])
+    assert sample.unit == signal.unit
+    np.testing.assert_allclose(sample.value, data.sum(axis=1).mean())
+
+
+check_array_calculations(np.asarray([[1j, 1], [2, 3j]], dtype=np.complex128))

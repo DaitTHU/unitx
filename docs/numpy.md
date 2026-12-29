@@ -15,6 +15,8 @@ speed = q / Quantity(2, 's')
 centimetres = q.value_in('cm')
 column_means = np.mean(q, axis=0)
 mask = q > Quantity(100, 'cm')
+fraction = (q / Quantity(200, 'cm')).n
+np.testing.assert_allclose(fraction, a / 2)
 ```
 
 One Quantity holds one unit for its entire magnitude. Supported magnitudes
@@ -32,7 +34,10 @@ differences, and point sums/products are rejected.
 
 ## Values, storage, and precision
 
-`.value`, `.value_in(unit)`, and `.to(unit).value` are explicit numerical exits.
+`.value` gives the stored numbers and `.value_in(unit)` converts them first.
+For a dimensionless result, `.n` is shorthand for `.value_in(si.one)`.
+In the example above it accounts for the scale of metres divided by
+centimetres. Use `.to(si.one)` to retain a Quantity in later operations.
 `np.asarray(q)` and `np.array(q)` raise `ImplicitConversionError` (a TypeError)
 even for dimensionless q;
 use `np.asarray(q.value_in(target_unit))`.
@@ -86,6 +91,10 @@ All three wrappers provide `reshape`, `ravel`, `copy`, `transpose`, `squeeze`,
 Linear Quantities also provide `conj`, `sum` and `cumsum`. For points,
 mean/min/max preserve the coordinate, std returns a difference, and var uses
 squared difference units. See [array methods](numpy/methods.md) for examples.
+
+The optional [typed NumPy entries](typing.md#finite-typed-numpy-entries)
+include `unitx.numpy.interp` for interpolation and `unitx.numpy.is_array` to
+check that a result holds an ndarray, optionally of a particular rank.
 
 ## Support matrix
 
@@ -222,7 +231,7 @@ functions, including exp/log. Python scalar arithmetic follows the separate [sca
 | quantile, percentile, nanquantile, nanpercentile | Preserve linear unit or affine coordinate; dimensionless q and weights | axis, out, method, keepdims, weights; overwrite_input=False; logarithmic points unsupported |
 | cumsum | Preserve unit | axis, dtype, out |
 | argmin/nanargmin, argmax/nanargmax | Bare indices | axis, keepdims, out |
-| interp | Align x to xp's unit; retain fp's unit | finite strictly increasing 1-D xp; scalar left/right, period=None; no out |
+| interp | Align linear or affine x to xp; retain fp's linear unit or affine coordinate | finite strictly increasing 1-D xp; compatible scalar left/right, period=None; no out |
 | trapezoid | Multiply ordinate and coordinate units | x, scalar dx, axis; no out |
 | diff | Preserve linear unit; point inputs return differences for n > 0 | n, axis, compatible point/value prepend and append; no out |
 | gradient | Divide input difference unit by each coordinate difference unit | scalar difference spacings or coordinate arrays, axis, edge_order; no out |

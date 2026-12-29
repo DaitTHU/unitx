@@ -366,7 +366,7 @@ do not add blanket static inference for NumPy's function APIs.
 
 ### Finite typed NumPy entries
 
-The optional `unitx.numpy` module provides `is_array`, `norm`,
+The optional `unitx.numpy` module provides `is_array`, `interp`, `norm`,
 `trapezoid`, `gradient`, `zeros_like`, `ones_like`,
 `empty_like` and `full_like`.
 Import it explicitly with NumPy installed.
@@ -405,6 +405,13 @@ def row_totals(table: Quantity[NDArray[np.float64]]) -> Quantity[NDArray[np.floa
 
 assert row_totals(Quantity(np.ones((3, 2)), si.V)).shape == (3,)
 ```
+
+`unp.interp(x, xp, fp)` retains the linear or affine family of the wrapped
+samples `fp`. Real samples yield float64 and complex samples yield complex128.
+A scalar query gives a NumPy scalar magnitude. Lists and tuples give arrays.
+An ndarray query can have rank zero, so the inferred result includes both
+possibilities. The [interpolation rules](numpy/calculus.md#linear-interpolation)
+for coordinates, boundaries and units also apply here.
 
 `unp.norm(q)` forwards to `np.linalg.norm`. For float64 or complex128 input
 the default reduction returns a `Quantity[np.float64]`. Specifying axes or

@@ -13,7 +13,7 @@ members of those objects, and the following documented module entries:
 | --- | --- |
 | `unitx.si`, `unitx.imperial`, `unitx.cgs`, `unitx.information` | Documented catalogues, constants and explicit electromagnetic conversions |
 | `unitx.math`, `unitx.statistics`, `unitx.time` | Documented functions |
-| `unitx.numpy` | Array type guard, typed norms, integration, gradients and like allocations for wrapped inputs |
+| `unitx.numpy` | Array type guard, typed interpolation, norms, integration, gradients and like allocations for wrapped inputs |
 | `unitx.scipy`, `unitx.matplotlib` | Documented finite adapters; registration remains explicit |
 | `unitx.testing` | Numerical `assert_allclose` for linear quantities; NumPy loads on use |
 | `unitx.serialization` | `to_dict`, `from_dict` and their documented record schema |

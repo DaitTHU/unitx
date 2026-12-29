@@ -1274,16 +1274,35 @@ def _interp(
     inputs = tuple(np.asarray(v) if isinstance(v, (list, tuple)) else v for v in (x, xp, fp))
     if not all(_is_supported_operand(v) for v in inputs):
         return NotImplemented
-    query, query_unit = _linear_parts(inputs[0])
-    coordinates, coordinate_unit = _linear_parts(inputs[1])
-    samples, sample_unit = _linear_parts(inputs[2])
-    if not compatible(query_unit, coordinate_unit):
-        error_message = 'x and xp must have compatible dimensions.'
-        raise DimensionError(error_message)
-    query = scale_magnitude(query, query_unit.factor / coordinate_unit.factor)
+    if any(isinstance(v, LogQuantity) for v in inputs):
+        error_message = (
+            'Interpolation requires linear quantities or affine points, not logarithmic points.'
+        )
+        raise UnitOperationError(error_message)
+    x, xp, fp = inputs
+    query, query_unit = _operand_parts(x)
+    coordinates, coordinate_unit = _operand_parts(xp)
+    samples, sample_unit = _operand_parts(fp)
+    # Interpolation evaluates in double precision. Convert before alignment so
+    # integer scaling cannot wrap and Decimal context cannot round a reading.
+    # Large Python ints must not become object arrays before this conversion.
+    if type(query) is int:
+        query = float(query)
+    query = np.asarray(query).astype(np.float64, casting='safe', copy=False)
+    coordinates = np.asarray(coordinates).astype(np.float64, casting='safe', copy=False)
+    if isinstance(x, AffineQuantity) or isinstance(xp, AffineQuantity):
+        if not isinstance(x, AffineQuantity) or not isinstance(xp, AffineQuantity):
+            error_message = 'Interpolation cannot mix point coordinates and differences.'
+            raise UnitOperationError(error_message)
+        query = convert(query, query_unit, coordinate_unit)
+    else:
+        assert isinstance(query_unit, Unit) and isinstance(coordinate_unit, Unit)
+        if not compatible(query_unit, coordinate_unit):
+            error_message = 'x and xp must have compatible dimensions.'
+            raise DimensionError(error_message)
+        query = scale_magnitude(query, query_unit.factor / coordinate_unit.factor)
     # Check the coordinates actually used by interp's double-precision kernel.
     # Compare adjacent values directly to avoid integer diff overflow.
-    coordinates = np.asarray(coordinates).astype(np.float64, casting='safe', copy=False)
     if coordinates.ndim != 1 or coordinates.size == 0:
         error_message = 'xp must be a nonempty one-dimensional coordinate array.'
         raise ValueError(error_message)
@@ -1295,17 +1314,33 @@ def _interp(
         if boundary is None:
             continue
         if not _is_supported_operand(boundary):
-            error_message = f'{name} must be a numeric scalar or scalar Quantity.'
+            error_message = f'{name} must be a numeric scalar or scalar Quantity/affine point.'
             raise TypeError(error_message)
-        value, unit = _linear_parts(boundary)
+        if isinstance(boundary, LogQuantity):
+            error_message = (
+                'Interpolation requires linear quantities or affine points, not logarithmic points.'
+            )
+            raise UnitOperationError(error_message)
+        value, unit = _operand_parts(boundary)
         if np.ndim(value) != 0:
-            error_message = f'{name} must be a numeric scalar or scalar Quantity.'
+            error_message = f'{name} must be a numeric scalar or scalar Quantity/affine point.'
             raise TypeError(error_message)
-        if not compatible(unit, sample_unit):
-            error_message = f'{name} has an incompatible dimension.'
-            raise DimensionError(error_message)
-        boundaries[name] = scale_magnitude(value, unit.factor / sample_unit.factor)
-    return Quantity(np.interp(query, coordinates, samples, **boundaries), sample_unit)
+        if type(value) is int:
+            value = float(value)
+        dtype = np.complex128 if np.iscomplexobj(value) else np.float64
+        value = np.asarray(value).astype(dtype, casting='safe', copy=False)[()]
+        if isinstance(fp, AffineQuantity) or isinstance(boundary, AffineQuantity):
+            if not isinstance(fp, AffineQuantity) or not isinstance(boundary, AffineQuantity):
+                error_message = f'{name} cannot mix a point and a difference.'
+                raise UnitOperationError(error_message)
+            boundaries[name] = convert(value, unit, sample_unit)
+        else:
+            assert isinstance(unit, Unit) and isinstance(sample_unit, Unit)
+            if not compatible(unit, sample_unit):
+                error_message = f'{name} has an incompatible dimension.'
+                raise DimensionError(error_message)
+            boundaries[name] = scale_magnitude(value, unit.factor / sample_unit.factor)
+    return _wrap(np.interp(query, coordinates, samples, **boundaries), sample_unit)
 
 
 def _trapezoid(y: Any, x: Any = None, dx: Any = 1.0, axis: int = -1) -> Any:

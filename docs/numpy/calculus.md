@@ -3,33 +3,42 @@
 ```python
 import numpy as np
 from unitx import Quantity, Unit
+from unitx import numpy as unp
 ```
 
 ## Linear interpolation
 
 `np.interp(x, xp, fp, left=None, right=None, period=None)` evaluates a
-one-dimensional piecewise linear interpolant. Use linear Quantities, bare
-numeric scalars/ndarrays, or numeric lists/tuples. Bare inputs are dimensionless,
-including zero. AffineQuantity and LogQuantity points are unsupported; convert
-explicitly first. At least one of x, xp or fp must be a Quantity for NumPy to
-dispatch to unitx; a Quantity supplied only as left/right is insufficient.
+one-dimensional piecewise linear interpolant. Use linear Quantities, affine
+points, bare numeric scalars/ndarrays, or numeric lists/tuples. Bare inputs are
+dimensionless, including zero. LogQuantity points are unsupported; convert
+explicitly first. At least one of x, xp or fp must be a Quantity or affine point
+for NumPy to dispatch to unitx; a wrapped left/right value alone is insufficient.
 
 `x` and `xp` must have compatible dimensions, including any logarithmic degree.
-Query values convert to `xp.unit` before interpolation. `xp` must be a nonempty,
+If either is an affine point, both must be compatible affine points; points and
+differences cannot mix. Query readings convert to `xp.unit`, accounting for the
+origins and difference scales. Numerical values enter the floating interpolation
+domain before conversion. `xp` must be a nonempty,
 finite, strictly increasing real 1-D array; duplicates, decreasing/unsorted
 coordinates and NaN/Inf are rejected. The check uses the float64 coordinates
 passed to NumPy, so coordinates that collapse together at that precision are
 also rejected. A single sample is allowed. Query x may be a real scalar or an
 array of any shape and need not be sorted. Results have the same shape as x.
 
-`fp` must be a real or complex 1-D array with the same length as xp. The result
-is always a Quantity retaining the complete `fp.unit`, including an exact
-extra scale. Supplied left/right values must be numeric scalars or scalar
-Quantities with fp's dimension; compatible units convert to `fp.unit`.
+`fp` must have one-dimensional readings with the same length as xp. Linear
+samples may be real or complex; affine samples are real. The result retains
+the complete `fp.unit`, including an exact extra scale, and is an affine point
+when fp is affine, independently of the coordinate family of x/xp. For affine
+samples, supplied left/right values must be compatible scalar affine points.
+For linear samples, they must be numeric scalars or scalar Quantities with
+fp's dimension. Compatible units/coordinates convert to `fp.unit`.
 Bare values remain dimensionless and do not implicitly acquire fp's unit.
 Defaults repeat the first/last fp value outside the sample interval, rather
 than extrapolating its slope. A scaled dimensionless fp retains its stored
 coordinates, while bare dimensionless boundaries convert to those coordinates.
+Affine interpolation is independent of the chosen coordinate origin; it does
+not average physical logarithmic powers or amplitudes implicitly.
 
 NumPy controls float64/complex128 evaluation, dtype acceptance, query NaN/Inf
 and sample-value NaN/Inf behavior. Fraction/Decimal scalars enter its floating
@@ -40,9 +49,15 @@ The wrapper does not modify any input. Non-None `period` is unsupported, as are
 for the numerical definition; unitx additionally checks the coordinate order
 and the unit rules above.
 
+Use `unitx.numpy.interp` when a type checker needs the sample wrapper and
+result dtype. It requires a Quantity or AffineQuantity for `fp` and dispatches
+to the same interpolation code. See [typed NumPy entries](../typing.md#finite-typed-numpy-entries).
+
 ```python
 sample_time = Quantity(np.array([0.0, 1, 3]), 's')
 sample_current = Quantity(np.array([0.0, 2, 6]), 'A')
+midpoint = unp.interp(Quantity(500, 'ms'), sample_time, sample_current)
+assert midpoint == Quantity(1, 'A')
 time = Quantity(np.array([0.0, 500, 1000, 2000, 3000]), 'ms')
 current = np.interp(time, sample_time, sample_current)
 assert current.unit == sample_current.unit
@@ -50,6 +65,16 @@ np.testing.assert_allclose(current.value, [0, 1, 2, 4, 6])
 assert np.trapezoid(current, time).isclose(Quantity(9, 'C'))
 np.testing.assert_allclose(np.gradient(current, time).value_in('A/s'), 2)
 np.testing.assert_allclose(np.diff(current).value, [1, 1, 2, 2])
+```
+
+```python
+from unitx import AffineQuantity, AffineUnit
+
+clock = AffineUnit(Quantity(100, 's'), delta_unit='s')
+timestamps = AffineQuantity(np.array([0.0, 1, 3]), clock)
+temperatures = AffineQuantity(np.array([10.0, 20, 40]), 'degC')
+reading = np.interp(AffineQuantity(102, 's'), timestamps, temperatures)
+assert isinstance(reading, AffineQuantity) and reading.value == 30
 ```
 
 ## Trapezoidal integration
