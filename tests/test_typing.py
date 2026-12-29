@@ -34,7 +34,8 @@ def _check_type_hints(*paths: str, pythonpath: str = sys.executable) -> None:
         capture_output=True,
         text=True,
         check=False,
-        timeout=20,
+        # The full project with NumPy 2.6 stubs can take over 20 s on CI.
+        timeout=60,
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
