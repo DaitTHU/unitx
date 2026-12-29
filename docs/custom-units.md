@@ -425,7 +425,7 @@ cannot be recreated by repeating the same spelling. Pickles from older unitx
 formats are unsupported; load them with the matching older release and recreate
 the values with the current API.
 
-JSON format 2 also checks the explicit receiving environment. See
+JSON formats 2 and 3 also check the explicit receiving environment. See
 [serialization](serialization.md#registry-requirements) for receiver examples.
 Unknown or mismatched definitions fail instead of being registered automatically.
 Neither format exports a self-contained set of custom definitions. The

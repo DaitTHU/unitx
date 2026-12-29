@@ -88,7 +88,111 @@ def test_serialization_version_two_record() -> None:
     result = from_dict(record)
     assert type(result) is Quantity and type(result.value) is Fraction
     assert result.value == Fraction(1, 3) and result.unit == Unit('m')
-    assert to_dict(Quantity(Fraction(1, 3), 'm')) == record
+    assert to_dict(Quantity(Fraction(1, 3), 'm')) == {**record, 'version': 3}
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        complex(1, -2),
+        complex(-0.0, 0.0),
+        complex(0.0, -0.0),
+        complex(5e-324, -float.fromhex('0x1.fffffffffffffp+1023')),
+        complex(float('inf'), -float('inf')),
+        complex(float('nan'), 1),
+        complex(1, float('nan')),
+        complex(float('nan'), float('nan')),
+    ],
+)
+def test_serialization_complex_roundtrip(value: complex) -> None:
+    original = Quantity(value, 'ohm')
+    record = to_dict(original)
+    assert record['version'] == 3
+    assert record['value'] == {
+        'type': 'complex',
+        'value': [value.real.hex(), value.imag.hex()],
+    }
+    restored = exchange(original)
+    assert type(restored) is Quantity and type(restored.value) is complex
+    assert restored.unit == original.unit
+    assert restored.value.real.hex() == value.real.hex()
+    assert restored.value.imag.hex() == value.imag.hex()
+
+
+def test_serialization_complex_conversion() -> None:
+    restored = exchange(Quantity(complex(1000, -2000), 'ohm'))
+    assert restored.value_in('kilohm') == complex(1, -2)
+
+
+def test_serialization_invalid_version_two_complex() -> None:
+    record = to_dict(Quantity(complex(1, 2), 'ohm'))
+    record['version'] = 2
+    with pytest.raises(SerializationError, match='require.*version 3'):
+        from_dict(record)
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        None,
+        '1+2j',
+        [],
+        ['0x1.0000000000000p+0'],
+        ['0x0.0p+0'] * 3,
+        ('0x0.0p+0', '0x0.0p+0'),
+        [1.0, '0x0.0p+0'],
+        ['0x0.0p+0', {'type': 'float', 'value': '0x0.0p+0'}],
+        ['0.1', '0x0.0p+0'],
+        ['0x0.0p+0', 'NaN'],
+        ['0x1p+99999999', '0x0.0p+0'],
+    ],
+)
+def test_serialization_invalid_complex_components(value: object) -> None:
+    record = to_dict(Quantity(1, 'ohm'))
+    record['value'] = {'type': 'complex', 'value': value}
+    before = copy.deepcopy(record)
+    with pytest.raises(SerializationError):
+        from_dict(record)
+    assert record == before
+
+
+@pytest.mark.parametrize(
+    'scalar',
+    [
+        {'type': 'complex'},
+        {'value': ['0x0.0p+0', '0x0.0p+0']},
+        {'type': 'complex', 'value': ['0x0.0p+0', '0x0.0p+0'], 'extra': 0},
+    ],
+)
+def test_serialization_invalid_complex_fields(scalar: dict[str, object]) -> None:
+    record = to_dict(Quantity(1, 'ohm'))
+    record['value'] = scalar
+    with pytest.raises(SerializationError, match='fields'):
+        from_dict(record)
+
+
+@pytest.mark.parametrize('family', ['affine_quantity', 'log_quantity'])
+def test_serialization_invalid_complex_point(family: str) -> None:
+    point = AffineQuantity(20, 'degC') if family == 'affine_quantity' else LogQuantity(20, 'dBm')
+    record = to_dict(point)
+    record['value'] = {'type': 'complex', 'value': ['0x1.0000000000000p+0', '0x0.0p+0']}
+    with pytest.raises(SerializationError, match='Unknown scalar type'):
+        from_dict(record)
+
+
+@pytest.mark.parametrize('field', ['origin', 'reference', 'at'])
+def test_serialization_invalid_complex_coordinate(field: str) -> None:
+    coordinate = (
+        AffineQuantity(20, 'degC').unit if field == 'origin' else LogQuantity(20, 'dBm').unit
+    )
+    record = to_dict(coordinate)
+    scalar = {'type': 'complex', 'value': ['0x1.0000000000000p+0', '0x0.0p+0']}
+    if field == 'at':
+        record[field] = scalar
+    else:
+        record[field]['value'] = scalar
+    with pytest.raises(SerializationError, match='Unknown scalar type'):
+        from_dict(record)
 
 
 @pytest.fixture
@@ -368,11 +472,11 @@ def test_version_is_required_exact_integer(version: None | bool | str | float) -
         from_dict(data)
 
 
-@pytest.mark.parametrize('version', [0, -1, 1, 3])
+@pytest.mark.parametrize('version', [0, -1, 1, 4])
 def test_serialization_invalid_unsupported_version(version: int) -> None:
     data = to_dict(Unit('m'))
     data['version'] = version
-    with pytest.raises(VersionError, match=f'version {version}; expected 2') as caught:
+    with pytest.raises(VersionError, match=f'version {version}; expected 2 or 3') as caught:
         from_dict(data)
     assert type(caught.value) is VersionError
     assert isinstance(caught.value, (UnitxError, ValueError))
@@ -422,7 +526,7 @@ def test_serialization_numeric_error_cause(kind: str, value: str, cause: type[Ex
 
 
 def test_serialization_internal_error_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
-    def fail(data: object, registry: Registry | None) -> NoReturn:
+    def fail(data: object, registry: Registry | None, *, version: int) -> NoReturn:
         error_message = 'Unexpected implementation failure.'
         raise RuntimeError(error_message)
 
@@ -449,7 +553,7 @@ def test_unknown_fields_and_tags_rejected() -> None:
     with pytest.raises(SerializationError, match='Unknown'):
         from_dict(data)
     data = to_dict(Quantity(1, 'm'))
-    data['value']['type'] = 'complex'
+    data['value']['type'] = 'unknown'
     with pytest.raises(SerializationError, match='Unknown'):
         from_dict(data)
 
@@ -567,14 +671,17 @@ def test_invalid_scalars_rejected(scalar: dict[str, object]) -> None:
         assert not any(context.flags.values())
 
 
-@pytest.mark.parametrize('value', [True, 1j, '1'])
-def test_unsupported_magnitudes_rejected(value: bool | complex | str) -> None:
+@pytest.mark.parametrize('value', [True, '1'])
+def test_unsupported_magnitudes_rejected(value: bool | str) -> None:
     with pytest.raises(TypeError, match='magnitude'):
         to_dict(Quantity(value, 'm'))
 
 
 def test_subclasses_are_not_silently_normalized() -> None:
     class Integer(int):
+        pass
+
+    class Complex(complex):
         pass
 
     class CustomQuantity(Quantity):
@@ -588,11 +695,23 @@ def test_subclasses_are_not_silently_normalized() -> None:
             to_dict(original)
     with pytest.raises(TypeError, match='magnitude'):
         to_dict(Quantity(Integer(1), 'm'))
+    with pytest.raises(TypeError, match='magnitude'):
+        to_dict(Quantity(Complex(1, 2), 'm'))
+
+
+def test_serialization_invalid_complex_tag_subclass() -> None:
+    class Tag(str):
+        pass
+
+    data = to_dict(Quantity(1j, 'ohm'))
+    data['value']['type'] = Tag('complex')
+    with pytest.raises(SerializationError, match='string field'):
+        from_dict(data)
 
 
 def test_numpy_is_explicitly_unsupported() -> None:
     np = pytest.importorskip('numpy')
-    for value in (np.float64(1), np.int64(1), np.array(1), np.array([1, 2])):
+    for value in (np.float64(1), np.int64(1), np.complex128(1j), np.array(1), np.array([1, 2])):
         with pytest.raises(TypeError, match='magnitude'):
             to_dict(Quantity(value, 'm'))
 
@@ -608,8 +727,10 @@ def test_result_and_input_records_do_not_alias() -> None:
     assert to_dict(original) == before
 
 
-def test_cross_process_json_without_numpy() -> None:
-    quantity = AffineQuantity(Fraction(123, 7), imperial.degF)
+@pytest.mark.parametrize(
+    'quantity', [AffineQuantity(Fraction(123, 7), imperial.degF), Quantity(complex(-0.0, 2), 's')]
+)
+def test_cross_process_json_without_numpy(quantity: serialization._Object) -> None:
     source = Path(__file__).resolve().parents[1] / 'src'
     script = f"""import sys, json, importlib.util
 sys.path.insert(0, {str(source)!r})

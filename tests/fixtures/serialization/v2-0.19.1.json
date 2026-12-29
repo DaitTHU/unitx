@@ -1,0 +1,1065 @@
+{
+  "anonymous_affine": {
+    "type": "affine_quantity",
+    "unit": {
+      "definition_id": null,
+      "delta_unit": {
+        "dimension": [
+          [
+            "1",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ]
+        ],
+        "expression": "ms",
+        "factor": [
+          {
+            "exponent": [
+              "-3",
+              "1"
+            ],
+            "type": "prime",
+            "value": "2"
+          },
+          {
+            "exponent": [
+              "-3",
+              "1"
+            ],
+            "type": "prime",
+            "value": "5"
+          },
+          {
+            "exponent": [
+              "1",
+              "1"
+            ],
+            "type": "prime",
+            "value": "7"
+          }
+        ],
+        "identity": [
+          [
+            "m",
+            "s",
+            {
+              "catalogue": "",
+              "module": "unitx.unitregistry",
+              "symbol": "s"
+            },
+            "1",
+            "1"
+          ]
+        ],
+        "log_degree": [
+          "0",
+          "1"
+        ],
+        "scale": [
+          {
+            "exponent": [
+              "1",
+              "1"
+            ],
+            "type": "prime",
+            "value": "7"
+          }
+        ],
+        "type": "unit"
+      },
+      "kind": null,
+      "origin": {
+        "type": "quantity",
+        "unit": {
+          "dimension": [
+            [
+              "1",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ]
+          ],
+          "expression": "s",
+          "factor": [
+            {
+              "exponent": [
+                "1",
+                "1"
+              ],
+              "type": "prime",
+              "value": "3"
+            }
+          ],
+          "identity": [
+            [
+              "",
+              "s",
+              {
+                "catalogue": "",
+                "module": "unitx.unitregistry",
+                "symbol": "s"
+              },
+              "1",
+              "1"
+            ]
+          ],
+          "log_degree": [
+            "0",
+            "1"
+          ],
+          "scale": [
+            {
+              "exponent": [
+                "1",
+                "1"
+              ],
+              "type": "prime",
+              "value": "3"
+            }
+          ],
+          "type": "unit"
+        },
+        "value": {
+          "type": "fraction",
+          "value": [
+            "-7",
+            "3"
+          ]
+        }
+      },
+      "symbol": null,
+      "type": "affine_unit"
+    },
+    "value": {
+      "type": "fraction",
+      "value": [
+        "5",
+        "4"
+      ]
+    },
+    "version": 2
+  },
+  "anonymous_logarithmic": {
+    "type": "log_quantity",
+    "unit": {
+      "at": {
+        "type": "fraction",
+        "value": [
+          "7",
+          "2"
+        ]
+      },
+      "definition_id": null,
+      "delta_unit": {
+        "dimension": [
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ]
+        ],
+        "expression": "dB",
+        "factor": [
+          {
+            "exponent": [
+              "-1",
+              "1"
+            ],
+            "type": "prime",
+            "value": "2"
+          },
+          {
+            "exponent": [
+              "-1",
+              "1"
+            ],
+            "type": "prime",
+            "value": "5"
+          },
+          {
+            "exponent": [
+              "1",
+              "1"
+            ],
+            "symbol": "ln(10)",
+            "type": "symbolic",
+            "value": "0x1.26bb1bbb55516p+1"
+          }
+        ],
+        "identity": [
+          [
+            "d",
+            "B",
+            {
+              "catalogue": "",
+              "module": "unitx.unitregistry",
+              "symbol": "B"
+            },
+            "1",
+            "1"
+          ]
+        ],
+        "log_degree": [
+          "1",
+          "1"
+        ],
+        "scale": [
+          {
+            "exponent": [
+              "1",
+              "1"
+            ],
+            "type": "prime",
+            "value": "2"
+          }
+        ],
+        "type": "unit"
+      },
+      "kind": "power",
+      "reference": {
+        "type": "quantity",
+        "unit": {
+          "dimension": [
+            [
+              "-3",
+              "1"
+            ],
+            [
+              "2",
+              "1"
+            ],
+            [
+              "1",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ]
+          ],
+          "expression": "W",
+          "factor": [
+            {
+              "exponent": [
+                "1",
+                "1"
+              ],
+              "type": "prime",
+              "value": "3"
+            }
+          ],
+          "identity": [
+            [
+              "",
+              "W",
+              {
+                "catalogue": "_si",
+                "module": "unitx.si.bases",
+                "symbol": "W"
+              },
+              "1",
+              "1"
+            ]
+          ],
+          "log_degree": [
+            "0",
+            "1"
+          ],
+          "scale": [
+            {
+              "exponent": [
+                "1",
+                "1"
+              ],
+              "type": "prime",
+              "value": "3"
+            }
+          ],
+          "type": "unit"
+        },
+        "value": {
+          "type": "fraction",
+          "value": [
+            "2",
+            "3"
+          ]
+        }
+      },
+      "symbol": null,
+      "type": "log_unit"
+    },
+    "value": {
+      "type": "fraction",
+      "value": [
+        "17",
+        "2"
+      ]
+    },
+    "version": 2
+  },
+  "custom_affine": {
+    "type": "affine_quantity",
+    "unit": {
+      "definition_id": {
+        "catalogue": "laboratory",
+        "module": "tests.fixtures.serialization.catalogue",
+        "symbol": "fixtureDial"
+      },
+      "delta_unit": {
+        "dimension": [
+          [
+            "0",
+            "1"
+          ],
+          [
+            "1",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ]
+        ],
+        "expression": "fixtureSpan",
+        "factor": [
+          {
+            "exponent": [
+              "1",
+              "1"
+            ],
+            "type": "prime",
+            "value": "7"
+          },
+          {
+            "exponent": [
+              "-1",
+              "1"
+            ],
+            "type": "prime",
+            "value": "3"
+          },
+          {
+            "exponent": [
+              "-2",
+              "1"
+            ],
+            "type": "prime",
+            "value": "2"
+          }
+        ],
+        "identity": [
+          [
+            "",
+            "fixtureSpan",
+            {
+              "catalogue": "laboratory",
+              "module": "tests.fixtures.serialization.catalogue",
+              "symbol": "fixtureSpan"
+            },
+            "1",
+            "1"
+          ]
+        ],
+        "log_degree": [
+          "0",
+          "1"
+        ],
+        "scale": [
+          {
+            "exponent": [
+              "-2",
+              "1"
+            ],
+            "type": "prime",
+            "value": "2"
+          }
+        ],
+        "type": "unit"
+      },
+      "kind": null,
+      "origin": {
+        "type": "quantity",
+        "unit": {
+          "dimension": [
+            [
+              "0",
+              "1"
+            ],
+            [
+              "1",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ]
+          ],
+          "expression": "fixtureSpan",
+          "factor": [
+            {
+              "exponent": [
+                "1",
+                "1"
+              ],
+              "type": "prime",
+              "value": "7"
+            },
+            {
+              "exponent": [
+                "-1",
+                "1"
+              ],
+              "type": "prime",
+              "value": "3"
+            }
+          ],
+          "identity": [
+            [
+              "",
+              "fixtureSpan",
+              {
+                "catalogue": "laboratory",
+                "module": "tests.fixtures.serialization.catalogue",
+                "symbol": "fixtureSpan"
+              },
+              "1",
+              "1"
+            ]
+          ],
+          "log_degree": [
+            "0",
+            "1"
+          ],
+          "scale": [],
+          "type": "unit"
+        },
+        "value": {
+          "type": "fraction",
+          "value": [
+            "11",
+            "2"
+          ]
+        }
+      },
+      "symbol": "fixtureDial",
+      "type": "affine_unit"
+    },
+    "value": {
+      "type": "fraction",
+      "value": [
+        "5",
+        "2"
+      ]
+    },
+    "version": 2
+  },
+  "custom_linear": {
+    "type": "quantity",
+    "unit": {
+      "dimension": [
+        [
+          "0",
+          "1"
+        ],
+        [
+          "1",
+          "1"
+        ],
+        [
+          "0",
+          "1"
+        ],
+        [
+          "0",
+          "1"
+        ],
+        [
+          "0",
+          "1"
+        ],
+        [
+          "0",
+          "1"
+        ],
+        [
+          "0",
+          "1"
+        ]
+      ],
+      "expression": "fixtureSpan",
+      "factor": [
+        {
+          "exponent": [
+            "1",
+            "1"
+          ],
+          "type": "prime",
+          "value": "7"
+        },
+        {
+          "exponent": [
+            "-1",
+            "1"
+          ],
+          "type": "prime",
+          "value": "3"
+        }
+      ],
+      "identity": [
+        [
+          "",
+          "fixtureSpan",
+          {
+            "catalogue": "laboratory",
+            "module": "tests.fixtures.serialization.catalogue",
+            "symbol": "fixtureSpan"
+          },
+          "1",
+          "1"
+        ]
+      ],
+      "log_degree": [
+        "0",
+        "1"
+      ],
+      "scale": [],
+      "type": "unit"
+    },
+    "value": {
+      "type": "fraction",
+      "value": [
+        "6",
+        "5"
+      ]
+    },
+    "version": 2
+  },
+  "named_affine": {
+    "type": "affine_quantity",
+    "unit": {
+      "definition_id": {
+        "catalogue": "si",
+        "module": "unitx.si.units",
+        "symbol": "\u00b0C"
+      },
+      "delta_unit": {
+        "dimension": [
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "1",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ]
+        ],
+        "expression": "K",
+        "factor": [],
+        "identity": [
+          [
+            "",
+            "K",
+            {
+              "catalogue": "",
+              "module": "unitx.unitregistry",
+              "symbol": "K"
+            },
+            "1",
+            "1"
+          ]
+        ],
+        "log_degree": [
+          "0",
+          "1"
+        ],
+        "scale": [],
+        "type": "unit"
+      },
+      "kind": null,
+      "origin": {
+        "type": "quantity",
+        "unit": {
+          "dimension": [
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "1",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ]
+          ],
+          "expression": "K",
+          "factor": [],
+          "identity": [
+            [
+              "",
+              "K",
+              {
+                "catalogue": "",
+                "module": "unitx.unitregistry",
+                "symbol": "K"
+              },
+              "1",
+              "1"
+            ]
+          ],
+          "log_degree": [
+            "0",
+            "1"
+          ],
+          "scale": [],
+          "type": "unit"
+        },
+        "value": {
+          "type": "fraction",
+          "value": [
+            "5463",
+            "20"
+          ]
+        }
+      },
+      "symbol": "\u00b0C",
+      "type": "affine_unit"
+    },
+    "value": {
+      "type": "decimal",
+      "value": "20.00"
+    },
+    "version": 2
+  },
+  "named_logarithmic": {
+    "type": "log_quantity",
+    "unit": {
+      "at": {
+        "type": "fraction",
+        "value": [
+          "0",
+          "1"
+        ]
+      },
+      "definition_id": {
+        "catalogue": "si",
+        "module": "unitx.si.units",
+        "symbol": "dBm"
+      },
+      "delta_unit": {
+        "dimension": [
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1"
+          ]
+        ],
+        "expression": "dB",
+        "factor": [
+          {
+            "exponent": [
+              "-2",
+              "1"
+            ],
+            "type": "prime",
+            "value": "2"
+          },
+          {
+            "exponent": [
+              "-1",
+              "1"
+            ],
+            "type": "prime",
+            "value": "5"
+          },
+          {
+            "exponent": [
+              "1",
+              "1"
+            ],
+            "symbol": "ln(10)",
+            "type": "symbolic",
+            "value": "0x1.26bb1bbb55516p+1"
+          }
+        ],
+        "identity": [
+          [
+            "d",
+            "B",
+            {
+              "catalogue": "",
+              "module": "unitx.unitregistry",
+              "symbol": "B"
+            },
+            "1",
+            "1"
+          ]
+        ],
+        "log_degree": [
+          "1",
+          "1"
+        ],
+        "scale": [],
+        "type": "unit"
+      },
+      "kind": "power",
+      "reference": {
+        "type": "quantity",
+        "unit": {
+          "dimension": [
+            [
+              "-3",
+              "1"
+            ],
+            [
+              "2",
+              "1"
+            ],
+            [
+              "1",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1"
+            ]
+          ],
+          "expression": "mW",
+          "factor": [
+            {
+              "exponent": [
+                "-3",
+                "1"
+              ],
+              "type": "prime",
+              "value": "2"
+            },
+            {
+              "exponent": [
+                "-3",
+                "1"
+              ],
+              "type": "prime",
+              "value": "5"
+            }
+          ],
+          "identity": [
+            [
+              "m",
+              "W",
+              {
+                "catalogue": "_si",
+                "module": "unitx.si.bases",
+                "symbol": "W"
+              },
+              "1",
+              "1"
+            ]
+          ],
+          "log_degree": [
+            "0",
+            "1"
+          ],
+          "scale": [],
+          "type": "unit"
+        },
+        "value": {
+          "type": "fraction",
+          "value": [
+            "1",
+            "1"
+          ]
+        }
+      },
+      "symbol": "dBm",
+      "type": "log_unit"
+    },
+    "value": {
+      "type": "decimal",
+      "value": "20.00"
+    },
+    "version": 2
+  },
+  "scaled_linear": {
+    "type": "quantity",
+    "unit": {
+      "dimension": [
+        [
+          "0",
+          "1"
+        ],
+        [
+          "1",
+          "1"
+        ],
+        [
+          "0",
+          "1"
+        ],
+        [
+          "0",
+          "1"
+        ],
+        [
+          "0",
+          "1"
+        ],
+        [
+          "0",
+          "1"
+        ],
+        [
+          "0",
+          "1"
+        ]
+      ],
+      "expression": "cm",
+      "factor": [
+        {
+          "exponent": [
+            "-2",
+            "1"
+          ],
+          "type": "prime",
+          "value": "2"
+        },
+        {
+          "exponent": [
+            "-2",
+            "1"
+          ],
+          "type": "prime",
+          "value": "5"
+        },
+        {
+          "exponent": [
+            "1",
+            "2"
+          ],
+          "type": "prime",
+          "value": "3"
+        }
+      ],
+      "identity": [
+        [
+          "c",
+          "m",
+          {
+            "catalogue": "",
+            "module": "unitx.unitregistry",
+            "symbol": "m"
+          },
+          "1",
+          "1"
+        ]
+      ],
+      "log_degree": [
+        "0",
+        "1"
+      ],
+      "scale": [
+        {
+          "exponent": [
+            "1",
+            "2"
+          ],
+          "type": "prime",
+          "value": "3"
+        }
+      ],
+      "type": "unit"
+    },
+    "value": {
+      "type": "fraction",
+      "value": [
+        "-5",
+        "7"
+      ]
+    },
+    "version": 2
+  }
+}

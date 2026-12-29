@@ -2,7 +2,7 @@
 
 Use `to_dict` and `from_dict` around the standard library's JSON
 functions. Decoding resolves existing units without registering definitions.
-See `docs/serialization.md` for the version 2 format and its boundaries.
+See `docs/serialization.md` for format 3 and its version 2 read compatibility.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ type _Object = (
     Unit
     | AffineUnit
     | LogUnit
-    | Quantity[Fractionable]
+    | Quantity[Fractionable | complex]
     | AffineQuantity[Fractionable]
     | LogQuantity[Fractionable]
 )
@@ -49,11 +49,12 @@ def to_dict(
     | LogQuantity[Magnitude],
     /,
 ) -> dict[str, object]:
-    """Return a new version 2 record, suitable for `json.dumps(..., allow_nan=False)`.
+    """Return a new version 3 record, suitable for `json.dumps(..., allow_nan=False)`.
 
     Support exact Unit, AffineUnit, LogUnit, Quantity, AffineQuantity and LogQuantity classes.
     Magnitudes must be exact int, float, Fraction or Decimal classes;
-    booleans, subclasses, complex numbers and NumPy objects are unsupported.
+    linear Quantities also accept Python complex. Point readings and coordinate
+    references remain real. Booleans, subclasses and NumPy objects are unsupported.
     No conversion or global registration is performed.
 
     >>> import json
@@ -61,11 +62,11 @@ def to_dict(
     >>> from_dict(json.loads(json.dumps(to_dict(q)))) == q
     True
     """
-    return {'version': 2, **_encode(value)}
+    return {'version': 3, **_encode(value)}
 
 
 def from_dict(data: object, /, *, registry: Registry | None = None) -> _Object:
-    """Restore a version 2 record using existing unit definitions.
+    """Restore a version 2 or 3 record using existing unit definitions.
 
     Non-dict input raises TypeError. An unsupported integer format version
     raises VersionError. Missing or malformed fields and failed restoration
@@ -83,12 +84,12 @@ def from_dict(data: object, /, *, registry: Registry | None = None) -> _Object:
     if type(version) is not int:
         error_message = 'Serialized record requires an integer format version.'
         raise SerializationError(error_message)
-    if version != 2:
-        error_message = f'Unsupported serialization format version {version}; expected 2.'
+    if version not in (2, 3):
+        error_message = f'Unsupported serialization format version {version}; expected 2 or 3.'
         raise VersionError(error_message)
     try:
         payload = {key: value for key, value in record.items() if key != 'version'}
-        return _decode(payload, registry)
+        return _decode(payload, registry, version=version)
     except (SerializationError, VersionError):
         raise
     except (TypeError, ValueError, OverflowError, UnitxError) as error:
@@ -189,6 +190,20 @@ def _float(value: object) -> float:
         error_message = 'Expected a canonical float.hex() string.'
         raise SerializationError(error_message)
     return result
+
+
+def _quantity_scalar(data: object, version: int) -> Fractionable | complex:
+    record = _record(data, {'type', 'value'})
+    if _text(record['type']) != 'complex':
+        return _scalar(record)
+    if version != 3:
+        error_message = 'Complex magnitudes require serialization format version 3.'
+        raise SerializationError(error_message)
+    parts = _list(record['value'])
+    if len(parts) != 2:
+        error_message = 'Expected a [real, imaginary] pair of float.hex() strings.'
+        raise SerializationError(error_message)
+    return complex(_float(parts[0]), _float(parts[1]))
 
 
 def _factor_data(factor: Factor) -> list[dict[str, object]]:
@@ -373,20 +388,26 @@ def _encode(value: object) -> dict[str, object]:
         quantity = cast(
             Quantity[Magnitude] | AffineQuantity[Magnitude] | LogQuantity[Magnitude], value
         )
+        magnitude = quantity.value
+        scalar = (
+            {'type': 'complex', 'value': [magnitude.real.hex(), magnitude.imag.hex()]}
+            if type(quantity) is Quantity and type(magnitude) is complex
+            else _scalar_data(magnitude)
+        )
         return {
             'type': 'quantity'
             if type(quantity) is Quantity
             else 'affine_quantity'
             if type(quantity) is AffineQuantity
             else 'log_quantity',
-            'value': _scalar_data(quantity.value),
+            'value': scalar,
             'unit': _encode(quantity.unit),
         }
     error_message = 'Expected a supported scalar quantity or unit, without subclassing.'
     raise TypeError(error_message)
 
 
-def _decode(data: object, registry: Registry | None = None) -> _Object:
+def _decode(data: object, registry: Registry | None = None, *, version: int) -> _Object:
     record = _record(data)
     kind = _text(record.get('type'))
     if kind == 'unit':
@@ -395,9 +416,11 @@ def _decode(data: object, registry: Registry | None = None) -> _Object:
         return _coordinate(record, registry)
     if kind in ('quantity', 'affine_quantity', 'log_quantity'):
         _record(record, {'type', 'value', 'unit'})
-        value = _scalar(record['value'])
         if kind == 'quantity':
-            return Quantity(value, _unit(record['unit'], registry))
+            return Quantity(
+                _quantity_scalar(record['value'], version), _unit(record['unit'], registry)
+            )
+        value = _scalar(record['value'])
         coordinate = _coordinate(record['unit'], registry)
         if kind == 'affine_quantity' and isinstance(coordinate, AffineUnit):
             return AffineQuantity(value, coordinate)

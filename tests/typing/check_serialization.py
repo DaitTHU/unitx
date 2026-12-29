@@ -10,6 +10,7 @@ from unitx.serialization import from_dict, to_dict
 assert_type(to_dict(Quantity(Fraction(1, 3), 'm')), dict[str, object])
 assert_type(to_dict(AffineQuantity(Decimal('20'), 'degC')), dict[str, object])
 assert_type(to_dict(Unit('m')), dict[str, object])
+assert_type(to_dict(Quantity(complex(1, 2), 'ohm')), dict[str, object])
 
 result = from_dict(to_dict(Quantity(1, 'm')))
 assert_type(
@@ -17,16 +18,19 @@ assert_type(
     Unit
     | AffineUnit
     | LogUnit
-    | Quantity[Fractionable]
+    | Quantity[Fractionable | complex]
     | AffineQuantity[Fractionable]
     | LogQuantity[Fractionable],
 )
 if isinstance(result, Quantity):
-    assert_type(result.value, Fractionable)
+    assert_type(result.value, Fractionable | complex)
     assert_type(result.unit, Unit)
 if isinstance(result, AffineQuantity):
     assert_type(result.value, Fractionable)
     assert_type(result.unit, AffineUnit)
+if isinstance(result, LogQuantity):
+    assert_type(result.value, Fractionable)
+    assert_type(result.unit, LogUnit)
 
 try:
     from_dict({'version': 2})

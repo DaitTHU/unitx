@@ -97,6 +97,6 @@ True
 
 The definition IDs belong to this catalogue; a default-registry B is a different
 unit and cannot decode a byte record. See [scalar exchange](../serialization.md)
-for the environment requirements. The JSON schema remains version 2.
+for the environment requirements and supported JSON format versions.
 
 [Catalogue index](README.md) · [Custom prefix permissions](../custom-units.md#prefix-permissions)

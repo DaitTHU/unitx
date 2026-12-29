@@ -1,5 +1,6 @@
 """Check the installed wheel before optional NumPy is installed."""
 
+import json
 import os
 import pickle
 import sys
@@ -60,6 +61,14 @@ assert statistics.correlation([1, 2, 3], [20 @ si.degC, 30 @ si.degC, 40 @ si.de
 assert_type(SI.re, Quantity[Decimal])
 assert_type(SI.c**2, Quantity[int])
 assert type(SI.re.value) is Decimal
+
+impedance = (1 + 2j) * si.ohm
+impedance_record = to_dict(impedance)
+assert impedance_record['version'] == 3
+restored_impedance = from_dict(json.loads(json.dumps(impedance_record, allow_nan=False)))
+assert isinstance(restored_impedance, Quantity)
+assert type(restored_impedance.value) is complex
+assert restored_impedance == impedance
 
 assert_type(information.MiB, Unit)
 assert_type(information.QiB, Unit)

@@ -4,6 +4,10 @@
 lists, strings, null and an integer format version. `from_dict()` restores it.
 Use Python's JSON functions, or another transport for the same data structure:
 
+New records use format 3. The reader also accepts format 2 records without
+changing their meaning. Format 3 adds Python complex magnitudes for linear
+Quantities; older readers must be upgraded before receiving new records.
+
 ```pycon
 >>> import json
 >>> from decimal import Decimal
@@ -29,9 +33,11 @@ they are not package-root exports. No optional dependency is required.
 ## Stored numbers
 
 Magnitudes must be exact instances of Python `int`, `float`, `Fraction` or
-`Decimal`. Booleans, complex numbers, numeric subclasses, custom magnitudes,
-NumPy scalars and arrays are rejected with TypeError. A round trip preserves
-the stored magnitude's type and value without converting its unit.
+`Decimal`; linear Quantities also accept Python `complex`. Point readings and
+coordinate origins, references and anchors remain real. Booleans, numeric
+subclasses, custom magnitudes, NumPy scalars and arrays are rejected with
+TypeError. A round trip preserves the stored magnitude's type and value
+without converting its unit.
 
 | Type tag | `value` field | Meaning |
 | --- | --- | --- |
@@ -39,9 +45,12 @@ the stored magnitude's type and value without converting its unit.
 | `fraction` | Two integer strings, `[numerator, denominator]` | Exact rational, with positive denominator |
 | `float` | `float.hex()` text | Exact finite binary value, including subnormals and signed zero; `inf`, `-inf` and `nan` are also supported |
 | `decimal` | Decimal text | Retains sign, coefficient, trailing zeros and exponent; infinities and NaNs are supported |
+| `complex` | Two `float.hex()` strings, `[real, imaginary]` | Python complex magnitude for a linear Quantity, in format 3 only |
 
 Float NaNs preserve their category; NaN payload bits and sign are not part of
-the format. Decimal NaN payloads and signaling status are retained. Export
+the format. Each complex component follows the float rule independently,
+including signed zero, subnormals and nonfinite values. Decimal NaN payloads
+and signaling status are retained. Export
 and import do not round a Decimal magnitude in the active context. Invalid
 Decimal strings are rejected even when the caller disables InvalidOperation
 traps, without setting flags in the caller's context.
@@ -50,6 +59,17 @@ All numerical data except the format version use strings. Consequently strict
 JSON encoding with `allow_nan=False` works even for nonfinite magnitudes.
 Python's normal integer-string conversion and Decimal representation limits
 still apply.
+
+```pycon
+>>> impedance = Quantity(complex(1, -2), 'ohm')
+>>> record = to_dict(impedance)
+>>> record['version'], record['value']
+(3, {'type': 'complex', 'value': ['0x1.0000000000000p+0', '-0x1.0000000000000p+1']})
+>>> restored = from_dict(json.loads(json.dumps(record, allow_nan=False)))
+>>> type(restored.value) is complex and restored == impedance
+True
+
+```
 
 ## Units and points
 
@@ -157,14 +177,14 @@ The receiver must have compatible bindings for every term. A product containing
 two independent definitions with the same spelling cannot be represented by one
 receiving spelling environment. Pickle can preserve such a product by ID.
 
-## Version 2 record format
+## Version 3 record format
 
-Only the outermost object has `"version": 2`; every object record has a `type`.
+Only the outermost object has `"version": 3`; every object record has a `type`.
 For example, an integer length is represented as:
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "type": "quantity",
   "value": {"type": "int", "value": "3"},
   "unit": {
@@ -197,7 +217,7 @@ No module/class/symbol information is encoded in a string or split during lookup
 Built-in root definitions use module `unitx.unitregistry` and an empty catalogue.
 
 `dimension` lists seven rational pairs in T, L, M, I, Theta, N, J order.
-`log_degree` is another rational pair in the existing version 2 wire format.
+`log_degree` is another rational pair retained from the version 2 wire format.
 It is derived from Dimension at encoding and folded back into the complete
 Dimension on validation; it is not a separate runtime state or public attribute.
 
@@ -228,9 +248,18 @@ Python pickle is a separate mechanism with its own reconstruction rules. Current
 unitx pickles retain definition IDs, but pickle payloads produced by older unitx
 formats are not supported. Use this versioned JSON format for data exchange.
 
+## Reading version 2 records
+
+Version 2 uses the same object fields and real-number representations as
+version 3. Its reader path remains supported, including definition identities
+and complete coordinate metadata. It rejects the complex scalar tag, even
+when the components have valid float encodings. Read a version 2 record with
+`from_dict` and write the returned object with `to_dict` to obtain version 3;
+no changes to units, definitions or magnitudes are needed.
+
 ## Migrating version 1 records
 
-The writer emits version 2 and the reader requires it. Version 1 identified
+The writer emits version 3 and the reader accepts versions 2 and 3. Version 1 identified
 units by symbols, so it cannot prove that same-named
 private definitions share identity. Reading it raises VersionError. Decode old records with unitx 0.13.3 to recover their measurements. Rebuild
 them using explicitly verified current definitions, then encode with the current

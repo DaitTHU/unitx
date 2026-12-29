@@ -43,9 +43,11 @@ checker and dependency versions.
 
 ## Data and reconstruction
 
-Throughout 1.x, the reader will accept valid version 2 records written by 1.0,
-under the documented definition-environment prerequisites. New writer schemas
-must have a new format version and preserve the version 2 read path. The schema
+Throughout 1.x, the reader will accept valid version 2 and version 3 records,
+under the documented definition-environment prerequisites. The current writer
+emits version 3, which adds Python complex magnitudes for linear quantities;
+version 2 readers require an upgrade to read its output. New writer schemas
+must have a new format version and preserve the existing read paths. The schema
 version is independent of the package version. Version 1 records remain
 unsupported; their [migration procedure](serialization.md#migrating-version-1-records)
 requires an appropriate older reader. Unknown future schemas raise VersionError.
