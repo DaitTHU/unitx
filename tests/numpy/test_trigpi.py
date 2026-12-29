@@ -4,7 +4,8 @@ from typing import Any
 
 import pytest
 
-from unitx import Quantity, math
+from unitx import Quantity, Unit, math
+from unitx.factor import Factor
 from unitx.si import si
 
 np = pytest.importorskip('numpy')
@@ -31,6 +32,29 @@ def test_math_trigpi_numpy_large_integer() -> None:
     values = np.array([2**63 + 1, 2**63 + 2], dtype=np.uint64)
     np.testing.assert_array_equal(math.sinpi(values).value, [0, 0])
     np.testing.assert_array_equal(math.cospi(values).value, [-1, 1])
+
+
+@pytest.mark.parametrize('dtype', [np.int8, np.int64, np.uint64])
+@pytest.mark.parametrize('unit', [si.km / si.m, si.percent, Factor(3) * si.one / Factor(7)])
+def test_math_trigpi_numpy_scaled_integer(dtype: Any, unit: Unit) -> None:
+    bounds = np.iinfo(dtype)
+    values = np.array([bounds.min, bounds.min + 1, 0, bounds.max - 1, bounds.max], dtype=dtype)
+    for function in (math.sinpi, math.cospi):
+        expected = [function(int(n) * unit).value for n in values]
+        result = function(values * unit)
+        assert result.value.dtype == np.float64
+        np.testing.assert_allclose(result.value, expected, rtol=2e-15, atol=0)
+
+
+@pytest.mark.parametrize('denominator', [10**17, 10**19])
+def test_math_trigpi_numpy_integer_neighbors(denominator: int) -> None:
+    # The three coherent arguments round to the same float64 value.
+    values = np.array([denominator - 1, denominator, denominator + 1], dtype=np.uint64)
+    unit = si.one / Factor(denominator)
+    expected = np.sin(np.pi / denominator)
+    result = math.sinpi(values * unit).value
+    np.testing.assert_allclose(result, [expected, 0, -expected], rtol=2e-15, atol=0)
+    assert math.sinpi(values[0] * unit).value == pytest.approx(expected, rel=2e-15, abs=0)
 
 
 def test_math_trigpi_numpy_neighbors() -> None:

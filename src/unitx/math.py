@@ -219,13 +219,25 @@ def _trigpi(x: _Input, *, cosine: bool) -> _Result:
     from ._numerics.trigonometry import numpy_trigpi, scalar_trigpi
 
     q = _as_quantity(x)
-    value = q.value_in(si.one)
-    if is_numpy_object(value):
+    value = q.value
+    is_array = is_numpy_object(value)
+    exact = (
+        getattr(cast(Array, value).dtype, 'kind') in 'iu'
+        if is_array
+        else isinstance(value, (int, Fraction, Decimal))
+    )
+    # Scaling before reduction could round a Decimal or overflow an integer array.
+    if exact and compatible(q.unit, si.one) and q.unit.factor.is_rational():
+        scale = Fraction(q.unit.factor.value)
+    else:
+        value = q.value_in(si.one)
+        scale = Fraction(1)
+    if is_array:
         from ._numerics.numpy import _call_with_warnings
 
-        result = _call_with_warnings(numpy_trigpi, value, cosine=cosine)
+        result = _call_with_warnings(numpy_trigpi, value, scale, cosine=cosine)
         return Quantity(cast(Array, result), si.one)
-    return Quantity(scalar_trigpi(value, cosine=cosine), si.one)
+    return Quantity(scalar_trigpi(value, scale, cosine=cosine), si.one)
 
 
 @_typed_real

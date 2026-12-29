@@ -1,7 +1,7 @@
 """Half-turn arguments retain their periods before numerical evaluation."""
 
 import math as stdmath
-from decimal import Decimal, localcontext
+from decimal import Decimal, Inexact, localcontext
 from fractions import Fraction
 
 import pytest
@@ -50,6 +50,28 @@ def test_math_trigpi_scaled() -> None:
         assert math.sinpi(Decimal('1000000000000000000000000000000.5')).value == 1
         assert math.cospi(Decimal('1E1000')).value == 1
     assert stdmath.copysign(1, math.sinpi(-0.0).value) == -1
+
+
+@pytest.mark.parametrize('n', [1000, -1001, 10**100 + 1])
+def test_math_trigpi_decimal_periods(n: int) -> None:
+    half = Decimal(100 * n + 50) * si.percent
+    offset = Decimal(60 * n + 1) * (si.s / si.min)
+    sign = (-1) ** (n % 2)
+    with localcontext() as context:
+        context.prec = 3
+        context.traps[Inexact] = True
+        assert math.sinpi(half).value == sign
+        assert math.cospi(half).value == 0
+        angle = stdmath.pi / 60
+        assert math.sinpi(offset).value == pytest.approx(sign * stdmath.sin(angle), rel=2e-15)
+        assert math.cospi(offset).value == pytest.approx(sign * stdmath.cos(angle), rel=2e-15)
+
+
+def test_math_trigpi_scaled_special_values() -> None:
+    assert stdmath.copysign(1, math.sinpi(Decimal('-0') * si.percent).value) == -1
+    assert stdmath.isnan(math.cospi(Decimal('NaN') * si.percent).value)
+    with pytest.raises(ValueError):
+        math.sinpi(Decimal('Infinity') * si.percent)
 
 
 @pytest.mark.parametrize('function', [math.sinpi, math.cospi])

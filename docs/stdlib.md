@@ -115,8 +115,10 @@ small residual by numerical pi. Integer inputs give exactly zero for sinpi and
 ±1 for cospi; half-integers give ±1 and zero respectively. Unlike
 `sin(pi*x)`, this avoids introducing pi approximation error before reduction.
 Near a node, nearby representable inputs are evaluated without tolerance-based
-snapping. Exact integer, Fraction and Decimal scalar periods are reduced before
-the residual is converted to float, independently of the Decimal context.
+snapping. For integer, Fraction and finite Decimal scalars with a rational unit
+scale, the magnitude and scale are combined exactly before period reduction.
+Only the small residual is converted to float. This works even when converting
+to a dimensionless Decimal first would round away part of the period.
 
 ```pycon
 >>> math.sinpi(1).value
@@ -124,6 +126,11 @@ the residual is converted to float, independently of the Decimal context.
 >>> math.cospi(0.5).value == 0
 True
 >>> math.sinpi(50 * si.percent).value
+1.0
+>>> from decimal import Decimal, localcontext
+>>> with localcontext() as context:
+...     context.prec = 3
+...     math.sinpi(Decimal('100050') * si.percent).value
 1.0
 
 ```
@@ -136,8 +143,10 @@ are rejected. The functions are numerical, not symbolic identities or
 arbitrary-precision trigonometry, and cannot recover information already lost
 in an input float. Scalar NaN/infinity behavior follows math; NumPy uses native
 trigonometric special-value warnings and error settings. Array floating dtypes
-are retained, including numerical pi evaluation in that dtype; integer arrays
-reduce exact periods before float64 evaluation.
+are retained, including numerical pi evaluation in that dtype. NumPy integers
+with rational unit scales also reduce exact periods before float64 evaluation.
+Floating inputs and irrational unit scales use ordinary numerical unit
+conversion before reduction.
 
 ## Clock readings
 
