@@ -202,4 +202,7 @@ the logarithmic coordinate, standard deviation uses its difference unit, and
 variance uses the squared difference unit. These are statistics of the readings,
 not of the physical powers or amplitudes. Convert to physical Quantities first
 when those physical statistics are intended. Writes stage conversion and dtype
-validation before mutation; implicit array conversion rejects unit removal.
+validation before mutation. The source and destination must use the same
+convention, even for indexed assignment or a masked `out`. To switch between
+power and amplitude conventions, convert the source explicitly with `.to()`.
+Implicit array conversion rejects unit removal.

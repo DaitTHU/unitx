@@ -1003,9 +1003,6 @@ def _join_values(arrays: Any) -> tuple[list[Any], Unit | _Coordinate]:
         if isinstance(unit, _Coordinate) != isinstance(first.unit, _Coordinate):
             error_message = 'Joining requires matching point/difference semantics.'
             raise DimensionError(error_message)
-        if isinstance(unit, _Coordinate) and not unit._compatible_with(cast(Any, first.unit)):
-            error_message = 'Joining requires compatible points with the same convention.'
-            raise DimensionError(error_message)
         values.append(_numeric_value(convert(raw, unit, first.unit)))
     return values, first.unit
 

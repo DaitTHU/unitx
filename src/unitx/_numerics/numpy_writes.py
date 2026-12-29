@@ -34,6 +34,27 @@ _EXTREMA = (np.minimum, np.maximum, np.fmin, np.fmax)
 _ADDITIVE = (np.add, np.subtract, np.remainder, np.fmod)
 
 
+def _independent_storage(a: np.ndarray, b: np.ndarray) -> bool:
+    if np.may_share_memory(a, b):
+        return False
+    # Two external buffers can map the same file at different virtual addresses.
+    # A NumPy-owned allocation on either side rules out this hidden overlap.
+    for array in (a, b):
+        while type(array) is np.ndarray:
+            if array.flags.owndata:
+                return True
+            array = array.base
+    return False
+
+
+def _stage_values(raw: Any, buffer: np.ndarray) -> Any:
+    if type(raw) is np.ndarray and raw.dtype == buffer.dtype and _independent_storage(raw, buffer):
+        return raw
+    staged = np.empty(np.shape(raw), dtype=buffer.dtype)
+    np.copyto(staged, raw, casting='same_kind')
+    return staged
+
+
 def assign_item(target: Quantity[Any] | _Point[Any], key: Any, value: Any) -> None:
     """Convert and stage selected values before modifying caller storage."""
     buffer = target.value
@@ -57,12 +78,8 @@ def assign_item(target: Quantity[Any] | _Point[Any], key: Any, value: Any) -> No
         )
         raise DimensionError(error_message)
     raw = _numeric_value(convert(raw, unit, target.unit))
-    staged = np.empty(np.shape(raw), dtype=buffer.dtype)
-    # Resolve every cast before entering NumPy indexed assignment, which leaves
-    # its target unchanged on index/shape errors but not on casting errors.
-    # Preserve RHS shape so native scalar/boolean assignment rules still apply.
-    np.copyto(staged, raw, casting='same_kind')
-    buffer[key] = staged
+    # Keep the original RHS shape for native scalar and boolean indexing.
+    buffer[key] = _stage_values(raw, buffer)
 
 
 def write_inplace(target: Quantity[Any] | _Point[Any], result: Quantity[Any] | _Point[Any]) -> Any:
@@ -176,7 +193,7 @@ def _stage_output(
     # partially overwrite the caller's buffer.
     value = np.broadcast_to(value, buffer.shape)
     mask = np.broadcast_to(where, buffer.shape)
-    if np.may_share_memory(mask, buffer):
+    if not _independent_storage(mask, buffer):
         mask = mask.copy()
     # Kernels and nonidentity conversions usually already own a temporary.
     # Reuse it when no cast or separation from the destination is needed.
@@ -184,7 +201,7 @@ def _stage_output(
     if (
         value.dtype == buffer.dtype
         and np.can_cast(value.dtype, buffer.dtype, casting=casting)
-        and not np.may_share_memory(value, buffer)
+        and _independent_storage(value, buffer)
     ):
         return buffer, value, mask
     staged = np.empty(buffer.shape, dtype=buffer.dtype)
@@ -214,9 +231,7 @@ def _copyto(dst: Any, src: Any, casting: str = 'same_kind', where: Any = True) -
 
 def _write_values(target: Any, values: Any) -> Any:
     _, raw, _ = _selection_parts(target, values)
-    staged = np.empty(np.shape(raw), dtype=target.value.dtype)
-    np.copyto(staged, raw, casting='same_kind')
-    return staged
+    return _stage_values(raw, target.value)
 
 
 def _put(a: Any, ind: Any, v: Any, mode: Literal['raise', 'wrap', 'clip'] = 'raise') -> None:

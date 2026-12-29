@@ -49,12 +49,12 @@ def as_coordinate(unit: str | Unit | _LinearUnitSource) -> _Coordinate:
 
 
 def convert_point(value: Any, source: Unit | _Coordinate, target: Unit | _Coordinate) -> Any:
-    """Convert matching point or linear operands without crossing their semantics."""
+    """Align operands implicitly. Only explicit point conversion may change convention."""
     from .._numerics.conversion import convert
 
     if isinstance(source, _Coordinate) and isinstance(target, _Coordinate):
-        if type(source) is not type(target):
-            error_message = 'Point conversion requires the same coordinate family.'
+        if not source._compatible_with(cast(Any, target)):
+            error_message = 'Alignment requires compatible points with the same convention.'
             raise DimensionError(error_message)
         return source._mapping._value_in(value, cast(Any, target._mapping))
     if isinstance(source, Unit) and isinstance(target, Unit):

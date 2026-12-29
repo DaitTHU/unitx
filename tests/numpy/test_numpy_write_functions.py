@@ -7,6 +7,7 @@ import pytest
 
 from unitx import AffineQuantity, LogQuantity, Quantity, Unit
 from unitx.exceptions import DimensionError
+from unitx.si import si
 
 np = pytest.importorskip('numpy')
 
@@ -68,6 +69,36 @@ def test_write_functions_readonly(operation: Callable[..., Any]) -> None:
     with pytest.raises(ValueError, match='read-only'):
         operation(a, Quantity(2.0, 'm'))
     np.testing.assert_array_equal(a.value, 1)
+
+
+@pytest.mark.parametrize(
+    'operation',
+    [
+        *OPERATIONS,
+        lambda dst, src: dst.__setitem__(slice(None), src),
+        lambda dst, src: np.copyto(dst, src, where=False),
+        lambda dst, src: np.rint(src, out=dst),
+        lambda dst, src: np.rint(src, out=dst, where=False),
+        lambda dst, src: np.mean(src, axis=(), out=dst),
+    ],
+)
+def test_log_quantity_write_convention_invalid(operation: Callable[..., Any]) -> None:
+    amplitude = si.dB(si.mW, kind='amplitude')
+    buffer = np.full((2, 2), 99.0)
+    dst = buffer @ si.dBm
+    src = np.full((2, 2), 20.0) @ amplitude
+    with pytest.raises(DimensionError, match='same convention'):
+        operation(dst, src)
+    assert dst.value is buffer
+    np.testing.assert_array_equal(buffer, 99.0)
+    np.testing.assert_array_equal(src.value, 20.0)
+
+
+def test_log_quantity_write_explicit_change_of_convention() -> None:
+    src = np.array([0.0, 20.0]) @ si.dB(si.mW, kind='amplitude')
+    dst = np.zeros(2) @ si.dBW
+    np.copyto(dst, src.to(si.dBm))
+    np.testing.assert_array_equal(dst.value, [-30.0, -20.0])
 
 
 def test_copyto_mask_alias_casting() -> None:

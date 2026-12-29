@@ -939,12 +939,14 @@ class Quantity(Generic[T]):
     ) -> None:
         """Assign compatible values to an ndarray, keeping its unit and dtype.
 
-        Bare values are dimensionless, including zero. Convert and broadcast
-        into temporary storage with same_kind casting before the indexed write.
+        Bare values are dimensionless, including zero. Unit conversion and any
+        `same_kind` cast precede the indexed write. Independent arrays already
+        in the target dtype can supply the values directly.
         NumPy scalar and Python scalar magnitudes do not support assignment.
         """
         if not is_numpy_object(self.value):
-            raise TypeError('Indexed assignment requires a plain numeric ndarray magnitude.')
+            error_message = 'Indexed assignment requires a plain numeric ndarray magnitude.'
+            raise TypeError(error_message)
         from ._numerics.numpy_writes import assign_item
 
         assign_item(cast('_QuantityInterface[Array]', self), key, value)

@@ -33,6 +33,8 @@ def main() -> None:
         'converted_out': lambda: np.add(source, source, out=converted),
         'add_inplace': lambda: target.__iadd__(source),
         'scalar_assignment': lambda: target.__setitem__(slice(None), scalar),
+        'array_assignment': lambda: target.__setitem__(slice(None), source),
+        'converted_assignment': lambda: converted.__setitem__(slice(None), source),
         'overlapping_assignment': lambda: target.__setitem__(slice(1, None), target[:-1]),
     }
     results = {}

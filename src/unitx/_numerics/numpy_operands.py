@@ -123,9 +123,6 @@ def _selection_parts(
         if not isinstance(left, _Point) or not isinstance(right, _Point):
             error_message = 'Selection cannot mix points and differences.'
             raise UnitOperationError(error_message)
-        if not left.unit._compatible_with(right.unit):
-            error_message = 'Selection requires compatible points with the same convention.'
-            raise DimensionError(error_message)
         raw = _numeric_value(right.value)
         if where is not True:
             raw = np.where(where, raw, 0)

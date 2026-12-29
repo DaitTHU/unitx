@@ -22,6 +22,12 @@ values, including zero: use `Quantity(0, q.unit)` to clear a dimensional array.
 Decimal/Fraction scalars enter the same floating domain as other NumPy operations.
 Lists/tuples are allowed as indices, not as assigned magnitudes.
 
+All point writes, including indexed assignment, batch writes and `out`,
+require matching coordinate families and logarithmic conventions. Compatible
+origins, reference levels and difference scales align automatically. To change
+the power/amplitude convention, convert explicitly with `source.to(target.unit)`
+before writing. An incompatible write leaves the destination unchanged.
+
 ```python
 positions = Quantity(np.array([1.0, 2, 3]), 'm')
 positions[0] = Quantity(50, 'cm')
@@ -40,8 +46,11 @@ writable. Read-only arrays reject assignment, including empty selections.
 
 Assignment stages unit conversion and `same_kind` casting **before** the native
 indexed write. Shape and index errors then follow NumPy's unchanged-target rule;
-casting failures occur only in temporary storage. Assignment supports RHS views
-overlapping the target; index arrays are snapshotted before the write. Float
+casting failures occur only in temporary storage. A converted array already
+in the target dtype can be written directly when its storage is independent.
+When both buffers have external owners, unitx stages the values: two memory
+maps can refer to the same bytes at different virtual addresses. Assignment
+supports RHS views overlapping the target; index arrays are snapshotted before the write. Float
 narrowing and integer narrowing remain allowed by `same_kind`, while float to
 integer and complex to real writes fail. This deliberately differs from NumPy's
 ordinary assignment, which can silently truncate floats into integers.
@@ -278,5 +287,9 @@ do not overlap; overlapping outputs raise ValueError before writing. This
 avoids one result overwriting another. Final writes have the same concurrent
 mutation and external-buffer limitations as single outputs, and require
 temporary storage. The covariance and NumPy-stub limitations above still apply.
+
+When supplying two outputs backed by separate memory maps, choose disjoint
+file regions. NumPy's overlap check compares memory addresses and cannot
+identify a shared file region mapped twice.
 
 [NumPy overview and support matrix](../numpy.md) · [Documentation index](../README.md)

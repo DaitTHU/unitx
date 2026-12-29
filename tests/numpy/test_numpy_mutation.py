@@ -8,6 +8,7 @@ import sys
 from collections.abc import Callable
 from decimal import Decimal
 from fractions import Fraction
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -100,6 +101,21 @@ def test_assignment_broadcasting_and_overlap() -> None:
     expected = q.value.copy()[::-1]
     q[:] = q[::-1]
     np.testing.assert_array_equal(q.value, expected)
+
+
+@pytest.mark.parametrize('use_copyto', [False, True])
+def test_quantity_writes_separately_mapped_views(tmp_path: Path, use_copyto: bool) -> None:
+    path = tmp_path / 'samples.npy'
+    expected = np.arange(4000, dtype=np.float64)
+    np.save(path, expected)
+    target = Quantity(np.asarray(np.load(path, mmap_mode='r+')), 'm')
+    source = Quantity(np.asarray(np.load(path, mmap_mode='r'))[::-1], 'm')
+    assert not np.may_share_memory(target.value, source.value)
+    if use_copyto:
+        np.copyto(target, source)
+    else:
+        target[:] = source
+    np.testing.assert_array_equal(target.value, expected[::-1])
 
 
 def test_assignment_snapshots_indices_sharing_target_storage() -> None:
