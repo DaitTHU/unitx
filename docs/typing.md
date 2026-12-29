@@ -184,6 +184,29 @@ operands use the NumPy-dtype overloads instead; this follows
 The result still includes the possible NumPy scalar because zero-dimensional
 array arithmetic can remove the array container.
 
+The type signatures distinguish known NumPy scalar results in common arithmetic
+and mathematical formulas. This includes complete reductions such as `sum()` and
+`unitx.numpy.norm()`, followed by scaling, powers or other scalar formulas:
+
+```python
+import numpy as np
+from numpy.typing import NDArray
+from unitx import Quantity
+from unitx.si import si
+
+
+def doubled_length(values: NDArray[np.float64]) -> np.float64:
+    total = Quantity(values, si.m).sum()
+    return (2 * total / si.m).n
+```
+
+No `float()` or `cast` is needed at this return boundary. Dtype promotion still
+applies: aligning a bare number with a scaled float32 quantity can produce
+float64, and a strong NumPy float64 exponent can widen a complex64 result to
+complex128. Such inputs retain the appropriate scalar result or scalar union;
+they do not gain an unnecessary ndarray alternative. General ndarray inputs
+still retain their possible scalar result.
+
 A slice, boolean index, ellipsis or new axis retains an ndarray result and its
 numeric dtype. Inference recognizes these selectors at either end of a tuple
 and after a leading integer, as in `q[:, 0, 0]`, `q[0, mask]` and `q[0, :, 0]`.
@@ -343,9 +366,10 @@ do not add blanket static inference for NumPy's function APIs.
 
 ### Finite typed NumPy entries
 
-The optional `unitx.numpy` module provides `trapezoid`, `gradient`, `zeros_like`,
-`ones_like`, `empty_like` and `full_like` for wrapped inputs. Import it explicitly;
-it requires NumPy. It is a finite adapter, not a drop-in replacement for NumPy.
+The optional `unitx.numpy` module provides `is_array`, `norm`,
+`trapezoid`, `gradient`, `zeros_like`, `ones_like`,
+`empty_like` and `full_like`.
+Import it explicitly with NumPy installed.
 
 ```python
 import numpy as np
@@ -360,10 +384,43 @@ slope = unp.gradient(samples, coordinates, axis=0)
 workspace = unp.zeros_like(samples)
 ```
 
-These calls use ordinary NumPy dispatch and the existing runtime unit rules.
-The explicit entry supplies signatures that upstream NumPy functions cannot
-infer from arbitrary dispatch. Integration requires linear Quantity samples;
-gradient and allocation also accept affine/log points. Bare-only computations
+Use `unp.is_array(q, ndim=1)` to check that a Quantity or point holds a
+one-dimensional ndarray. Omitting `ndim` accepts any rank, including a
+zero-dimensional ndarray. NumPy scalars, Python scalars and bare arrays
+return false. The check looks at existing storage without copying it.
+The type guard keeps the wrapper and known dtype. The optional rank check
+applies at runtime. It does not encode axis lengths in the inferred type.
+
+```python
+from numpy.typing import NDArray
+
+
+def row_totals(table: Quantity[NDArray[np.float64]]) -> Quantity[NDArray[np.float64]]:
+    totals = table.sum(axis=1)
+    if not unp.is_array(totals, ndim=1):
+        error_message = 'Expected one total per row.'
+        raise ValueError(error_message)
+    return totals
+
+
+assert row_totals(Quantity(np.ones((3, 2)), si.V)).shape == (3,)
+```
+
+`unp.norm(q)` forwards to `np.linalg.norm`. For float64 or complex128 input
+the default reduction returns a `Quantity[np.float64]`. Specifying axes or
+retaining dimensions can produce an ndarray. The relative error in these two
+sampled signals stays unit-checked until the final numerical result.
+
+```python
+reference = Quantity(np.array([3.0, 4.0], dtype=np.float64), si.V)
+measured = Quantity(np.array([3030.0, 4040.0], dtype=np.float64), si.mV)
+relative_error = (unp.norm(measured - reference) / unp.norm(reference)).n
+np.testing.assert_allclose(relative_error, 0.01)
+```
+
+The explicit entries supply signatures that upstream NumPy functions cannot
+infer from arbitrary dispatch. Norms and integration require linear samples.
+Gradient and allocation also accept affine/log points. Bare-only computations
 continue to use NumPy. Known same-dtype floating/complex integration retains its
 numeric domain and the possible scalar result. A NumPy float64 spacing can
 promote float32 samples. Gradient accepts point readings as one-dimensional

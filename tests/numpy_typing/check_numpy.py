@@ -103,7 +103,7 @@ def mutation_contracts(a: npt.NDArray[np.float64], scalar: np.float64) -> None:
     assert_type(q.value.dtype, np.dtype[np.float64])
     numpy_scalar = Quantity(scalar, 'm')
     numpy_scalar += Quantity(scalar, 'm')
-    assert_type(numpy_scalar, Quantity[NumpyValue])
+    assert_type(numpy_scalar, Quantity[np.float64])
 
 
 def output_contracts(a: npt.NDArray[np.float64]) -> None:

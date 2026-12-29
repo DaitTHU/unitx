@@ -82,6 +82,8 @@ norms, retain the complete input unit. The vector `ord=0` operation counts
 nonzero entries and returns a dimensionless Quantity. Points are unsupported:
 the norm of coordinate readings would depend on the coordinate origin.
 Dividing by a norm gives a dimensionless normalized quantity.
+For a typed result, call `unitx.numpy.norm` with the same options as
+`np.linalg.norm`. See the [relative error example](../typing.md#finite-typed-numpy-entries).
 
 ```python
 signal = Quantity(np.array([3.0, 4.0]), si.V)

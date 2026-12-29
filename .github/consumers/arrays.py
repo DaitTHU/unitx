@@ -11,6 +11,7 @@ from unitx import numpy as unp
 from unitx.cgs import emu, esu, gaussian, hl
 from unitx.exceptions import DimensionError, ImplicitConversionError, UnitOperationError
 from unitx.si import si
+from unitx.testing import assert_allclose
 from unitx.typing import Array, NumpyValue
 
 type ArrayQuantity = Quantity[Array] | AffineQuantity[Array] | LogQuantity[Array]
@@ -40,12 +41,18 @@ def check_arrays(values: NDArray[np.float64]) -> None:
     assert Quantity(values, si.cm * si.m).simplify().unit == si.m**2
     signal = Quantity(np.asarray([3 + 4j], dtype=np.complex128), si.V)
     check_components(signal)
-    norm = cast(Quantity[Array], np.linalg.norm(signal))
+    norm = unp.norm(signal)
+    assert_type(norm, Quantity[np.float64])
     assert norm.unit == si.V
     np.testing.assert_allclose(norm.value, 5)
-    count = cast(Quantity[Array], np.linalg.norm(signal, ord=0))
+    assert_allclose(signal, signal.to(si.mV), atol=1e-12 * si.V)
+    count = unp.norm(signal, ord=0)
     assert count.unit == si.one
     np.testing.assert_allclose(count.value, 1)
+    measured = Quantity(np.asarray([6000 + 8000j], dtype=np.complex128), si.mV)
+    relative_error = (unp.norm(measured - signal) / norm).n
+    assert_type(relative_error, np.float64)
+    np.testing.assert_allclose(relative_error, 1)
     charge = gaussian.convert(Quantity(values, si.C), gaussian.statC)
     assert_type(charge, Quantity[Array])
     np.testing.assert_allclose(gaussian.convert(charge, si.C).value, values)
@@ -744,3 +751,15 @@ np.testing.assert_allclose(unp.gradient(_typed_samples, _typed_coordinates, axis
 
 assert_type(unitx_math.sinpi(_typed_coordinates / si.s), Quantity[NDArray[np.float64] | np.float64])
 np.testing.assert_array_equal(unitx_math.sinpi(_typed_coordinates / si.s).value, [0, 1, 0, -1, 0])
+
+
+def check_scalar_formula(values: NDArray[np.float64]) -> np.float64:
+    total = Quantity(values, si.m).sum()
+    assert_type(total, Quantity[np.float64])
+    result = unitx_math.sqrt((2 * total / si.m) ** 2).n
+    assert_type(result, np.float64)
+    assert type(result) is np.float64
+    return result
+
+
+np.testing.assert_allclose(check_scalar_formula(np.array([3.0, 4.0])), 14)

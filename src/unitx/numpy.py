@@ -6,14 +6,47 @@ coordinate families and native numerical behavior. Public overloads live in
 `numpy.pyi`; this module owns runtime validation and forwarding.
 """
 
-from typing import Any, Literal
+import operator
+from typing import Any, Literal, SupportsIndex
 
 import numpy as np
 
+from ._numerics.numpy_operands import _is_numpy_magnitude
 from ._operands import _Point
 from .quantity import Quantity
 
-__all__ = ['empty_like', 'full_like', 'gradient', 'ones_like', 'trapezoid', 'zeros_like']
+__all__ = [
+    'empty_like',
+    'full_like',
+    'gradient',
+    'is_array',
+    'norm',
+    'ones_like',
+    'trapezoid',
+    'zeros_like',
+]
+
+
+def is_array(q: object, *, ndim: SupportsIndex | None = None) -> bool:
+    """Check for a Quantity or point holding a numeric ndarray of the requested rank.
+
+    Zero-dimensional arrays count as arrays. Python and NumPy scalars never do.
+    The check neither converts values nor inspects the unit. A successful check
+    narrows the wrapper's magnitude to an ndarray, retaining a known dtype.
+    """
+    if ndim is not None:
+        ndim = operator.index(ndim)
+        if ndim < 0:
+            error_message = 'ndim must be nonnegative.'
+            raise ValueError(error_message)
+    if not isinstance(q, (Quantity, _Point)):
+        return False
+    value = q.value
+    return (
+        isinstance(value, np.ndarray)
+        and _is_numpy_magnitude(value)
+        and (ndim is None or value.ndim == ndim)
+    )
 
 
 def _require_quantity(value: Any) -> None:
@@ -108,3 +141,16 @@ def gradient(f: Any, *varargs: Any, axis: Any = None, edge_order: Literal[1, 2] 
     """
     _require_quantity(f)
     return np.gradient(f, *varargs, axis=axis, edge_order=edge_order)
+
+
+def norm(x: Any, ord: Any = None, axis: Any = None, keepdims: bool = False) -> Any:
+    """Return a linear Quantity's NumPy norm, retaining its complete unit.
+
+    A vector norm of order zero counts nonzero entries and is dimensionless.
+    Orders, axes, retained dimensions and numerical evaluation follow
+    `numpy.linalg.norm`.
+    """
+    if not isinstance(x, Quantity):
+        error_message = 'norm requires a linear Quantity.'
+        raise TypeError(error_message)
+    return np.linalg.norm(x, ord=ord, axis=axis, keepdims=keepdims)

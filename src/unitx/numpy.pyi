@@ -1,12 +1,12 @@
 from decimal import Decimal
 from fractions import Fraction
-from typing import Any, Literal, Protocol, SupportsIndex, TypeVar, overload
+from typing import Any, Literal, Protocol, SupportsIndex, TypeGuard, TypeVar, overload
 
 import numpy as np
 from numpy.typing import DTypeLike, NDArray
 
 from ._numerics import Array, Fractionable, Magnitude
-from ._numerics.numpy_typing import _DTypeValue
+from ._numerics.numpy_typing import HasReal, _DTypeValue
 from .affinequantity import AffineQuantity
 from .logquantity import LogQuantity
 from .quantity import Quantity
@@ -18,6 +18,35 @@ type _Fill[Q] = _Numeric | Q | list[Any] | tuple[Any, ...]
 type _Order = Literal['K', 'A', 'C', 'F']
 type _Shape = SupportsIndex | tuple[SupportsIndex, ...] | None
 type _Device = Literal['cpu'] | None
+
+@overload
+def is_array[S: np.number[Any]](
+    q: Quantity[_DTypeValue[S]], *, ndim: SupportsIndex | None = None
+) -> TypeGuard[Quantity[NDArray[S]]]: ...
+@overload
+def is_array[S: np.number[Any]](
+    q: AffineQuantity[_DTypeValue[S]], *, ndim: SupportsIndex | None = None
+) -> TypeGuard[AffineQuantity[NDArray[S]]]: ...
+@overload
+def is_array[S: np.number[Any]](
+    q: LogQuantity[_DTypeValue[S]], *, ndim: SupportsIndex | None = None
+) -> TypeGuard[LogQuantity[NDArray[S]]]: ...
+@overload
+def is_array(
+    q: Quantity[Magnitude], *, ndim: SupportsIndex | None = None
+) -> TypeGuard[Quantity[NDArray[np.number[Any]]]]: ...
+@overload
+def is_array(
+    q: AffineQuantity[Magnitude], *, ndim: SupportsIndex | None = None
+) -> TypeGuard[AffineQuantity[NDArray[np.number[Any]]]]: ...
+@overload
+def is_array(
+    q: LogQuantity[Magnitude], *, ndim: SupportsIndex | None = None
+) -> TypeGuard[LogQuantity[NDArray[np.number[Any]]]]: ...
+@overload
+def is_array(
+    q: object, *, ndim: SupportsIndex | None = None
+) -> TypeGuard[_Wrapped[NDArray[np.number[Any]]]]: ...
 
 class _Like(Protocol):
     @overload
@@ -428,6 +457,47 @@ zeros_like: _Like
 ones_like: _Like
 empty_like: _Like
 full_like: _FullLike
+
+type _Norm64 = _DTypeValue[np.integer[Any]] | Fractionable | complex
+type _NormOrder = float | np.floating[Any] | np.integer[Any] | Literal['fro', 'f', 'nuc'] | None
+type _NormAxis = SupportsIndex | tuple[SupportsIndex, ...] | None
+
+@overload
+def norm[S: np.floating[Any]](
+    x: Quantity[HasReal[_DTypeValue[S]]],
+    ord: _NormOrder = None,
+    axis: None = None,
+    keepdims: Literal[False] = False,
+) -> Quantity[S]: ...
+@overload
+def norm[S: np.floating[Any]](
+    x: Quantity[HasReal[_DTypeValue[S]]],
+    ord: _NormOrder = None,
+    axis: _NormAxis = None,
+    keepdims: bool = False,
+) -> Quantity[NDArray[S] | S]: ...
+@overload
+def norm(
+    x: Quantity[_Norm64],
+    ord: _NormOrder = None,
+    axis: None = None,
+    keepdims: Literal[False] = False,
+) -> Quantity[np.float64]: ...
+@overload
+def norm(
+    x: Quantity[_Norm64], ord: _NormOrder = None, axis: _NormAxis = None, keepdims: bool = False
+) -> Quantity[NDArray[np.float64] | np.float64]: ...
+@overload
+def norm(
+    x: Quantity[_Numeric],
+    ord: _NormOrder = None,
+    axis: None = None,
+    keepdims: Literal[False] = False,
+) -> Quantity[np.floating[Any]]: ...
+@overload
+def norm(
+    x: Quantity[_Numeric], ord: _NormOrder = None, axis: _NormAxis = None, keepdims: bool = False
+) -> Quantity[NDArray[np.floating[Any]] | np.floating[Any]]: ...
 
 # NumPy treats a Python float as weak and a NumPy float64 as strong.
 # A parameter annotated float can contain either, so an explicit float step

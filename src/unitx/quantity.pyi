@@ -448,6 +448,8 @@ class Quantity(Generic[T]):
         abs_tol: Quantity[Fractionable] | Fractionable = 0,
     ) -> bool: ...
     @overload
+    def __pos__(self: Quantity[_TypedScalar[_InexactScalar]], /) -> Quantity[_InexactScalar]: ...
+    @overload
     def __pos__(
         self: Quantity[_DTypeValue[_InexactScalar]], /
     ) -> Quantity[_NumpyValueOf[_InexactScalar]]: ...
@@ -461,6 +463,8 @@ class Quantity(Generic[T]):
     def __pos__(self: Quantity[Scalar], /) -> Quantity[Scalar]: ...
     @overload
     def __pos__(self, /) -> Quantity[Magnitude]: ...
+    @overload
+    def __neg__(self: Quantity[_TypedScalar[_InexactScalar]], /) -> Quantity[_InexactScalar]: ...
     @overload
     def __neg__(
         self: Quantity[_DTypeValue[_InexactScalar]], /
@@ -485,6 +489,58 @@ class Quantity(Generic[T]):
 
         if isinstance(other, _Point): ...
 
+    @overload
+    def __add__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        other: Quantity[_TypedScalar[_FloatingScalar]] | _TypedScalar[_FloatingScalar],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+    @overload
+    def __add__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[_TypedScalar[_ComplexScalar]] | _TypedScalar[_ComplexScalar],
+        /,
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __add__(
+        self: Quantity[_TypedScalar[_Float32]],
+        other: Quantity[_TypedScalar[_Complex64]] | _TypedScalar[_Complex64],
+        /,
+    ) -> Quantity[_Complex64]: ...
+    @overload
+    def __add__(
+        self: Quantity[_TypedScalar[_Complex64]],
+        other: Quantity[_TypedScalar[_Float32]] | _TypedScalar[_Float32],
+        /,
+    ) -> Quantity[_Complex64]: ...
+    @overload
+    def __add__(
+        self: Quantity[_TypedScalar[_Float64]],
+        other: Quantity[_TypedScalar[_Complex128]] | _TypedScalar[_Complex128],
+        /,
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __add__(
+        self: Quantity[_TypedScalar[_Complex128]],
+        other: Quantity[_TypedScalar[_Float64]] | _TypedScalar[_Float64],
+        /,
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __add__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        other: Quantity[Fractionable] | Fractionable,
+        /,
+    ) -> Quantity[_FloatingScalar | _Float64]: ...
+    @overload
+    def __add__(
+        self: Quantity[_TypedScalar[_Float64]], other: Quantity[complex] | complex, /
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __add__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[Fractionable | complex] | Fractionable | complex,
+        /,
+    ) -> Quantity[_ComplexScalar | _Complex128]: ...
     @overload
     def __add__(
         self: Quantity[_DTypeValue[_FloatingScalar]],
@@ -609,6 +665,32 @@ class Quantity(Generic[T]):
     def __add__(self, other: Quantity[Magnitude] | Magnitude, /) -> Quantity[Magnitude]: ...
     @overload
     def __radd__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        other: Quantity[_TypedScalar[_FloatingScalar]] | _TypedScalar[_FloatingScalar],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+    @overload
+    def __radd__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[_TypedScalar[_ComplexScalar]] | _TypedScalar[_ComplexScalar],
+        /,
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __radd__(
+        self: Quantity[_TypedScalar[_FloatingScalar]], other: Fractionable, /
+    ) -> Quantity[_FloatingScalar | _Float64]: ...
+    @overload
+    def __radd__(
+        self: Quantity[_TypedScalar[_Float64]], other: complex, /
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __radd__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[Fractionable | complex] | Fractionable | complex,
+        /,
+    ) -> Quantity[_ComplexScalar | _Complex128]: ...
+    @overload
+    def __radd__(
         self: Quantity[_DTypeValue[_FloatingScalar]],
         other: Quantity[_DTypeValue[_FloatingScalar]] | _DTypeValue[_FloatingScalar],
         /,
@@ -671,6 +753,58 @@ class Quantity(Generic[T]):
     def __radd__(self: Quantity[Scalar], other: Scalar, /) -> Quantity[Scalar]: ...
     @overload
     def __radd__(self, other: Magnitude, /) -> Quantity[Magnitude]: ...
+    @overload
+    def __sub__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        other: Quantity[_TypedScalar[_FloatingScalar]] | _TypedScalar[_FloatingScalar],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+    @overload
+    def __sub__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[_TypedScalar[_ComplexScalar]] | _TypedScalar[_ComplexScalar],
+        /,
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __sub__(
+        self: Quantity[_TypedScalar[_Float32]],
+        other: Quantity[_TypedScalar[_Complex64]] | _TypedScalar[_Complex64],
+        /,
+    ) -> Quantity[_Complex64]: ...
+    @overload
+    def __sub__(
+        self: Quantity[_TypedScalar[_Complex64]],
+        other: Quantity[_TypedScalar[_Float32]] | _TypedScalar[_Float32],
+        /,
+    ) -> Quantity[_Complex64]: ...
+    @overload
+    def __sub__(
+        self: Quantity[_TypedScalar[_Float64]],
+        other: Quantity[_TypedScalar[_Complex128]] | _TypedScalar[_Complex128],
+        /,
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __sub__(
+        self: Quantity[_TypedScalar[_Complex128]],
+        other: Quantity[_TypedScalar[_Float64]] | _TypedScalar[_Float64],
+        /,
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __sub__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        other: Quantity[Fractionable] | Fractionable,
+        /,
+    ) -> Quantity[_FloatingScalar | _Float64]: ...
+    @overload
+    def __sub__(
+        self: Quantity[_TypedScalar[_Float64]], other: Quantity[complex] | complex, /
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __sub__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[Fractionable | complex] | Fractionable | complex,
+        /,
+    ) -> Quantity[_ComplexScalar | _Complex128]: ...
     @overload
     def __sub__(
         self: Quantity[_DTypeValue[_FloatingScalar]],
@@ -775,6 +909,32 @@ class Quantity(Generic[T]):
     def __sub__(self, other: Quantity[Magnitude] | Magnitude, /) -> Quantity[Magnitude]: ...
     @overload
     def __rsub__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        other: Quantity[_TypedScalar[_FloatingScalar]] | _TypedScalar[_FloatingScalar],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+    @overload
+    def __rsub__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[_TypedScalar[_ComplexScalar]] | _TypedScalar[_ComplexScalar],
+        /,
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __rsub__(
+        self: Quantity[_TypedScalar[_FloatingScalar]], other: Fractionable, /
+    ) -> Quantity[_FloatingScalar | _Float64]: ...
+    @overload
+    def __rsub__(
+        self: Quantity[_TypedScalar[_Float64]], other: complex, /
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __rsub__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[Fractionable | complex] | Fractionable | complex,
+        /,
+    ) -> Quantity[_ComplexScalar | _Complex128]: ...
+    @overload
+    def __rsub__(
         self: Quantity[_DTypeValue[_FloatingScalar]],
         other: Quantity[_DTypeValue[_FloatingScalar]] | _DTypeValue[_FloatingScalar],
         /,
@@ -837,6 +997,60 @@ class Quantity(Generic[T]):
     def __rsub__(self: Quantity[Scalar], other: Scalar, /) -> Quantity[Scalar]: ...
     @overload
     def __rsub__(self, other: Magnitude, /) -> Quantity[Magnitude]: ...
+    @overload
+    def __mul__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        other: Quantity[_TypedScalar[_FloatingScalar]] | _TypedScalar[_FloatingScalar],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+    @overload
+    def __mul__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[_TypedScalar[_ComplexScalar]] | _TypedScalar[_ComplexScalar],
+        /,
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __mul__(
+        self: Quantity[_TypedScalar[_Float32]],
+        other: Quantity[_TypedScalar[_Complex64]] | _TypedScalar[_Complex64],
+        /,
+    ) -> Quantity[_Complex64]: ...
+    @overload
+    def __mul__(
+        self: Quantity[_TypedScalar[_Complex64]],
+        other: Quantity[_TypedScalar[_Float32]] | _TypedScalar[_Float32],
+        /,
+    ) -> Quantity[_Complex64]: ...
+    @overload
+    def __mul__(
+        self: Quantity[_TypedScalar[_Float64]],
+        other: Quantity[_TypedScalar[_Complex128]] | _TypedScalar[_Complex128],
+        /,
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __mul__(
+        self: Quantity[_TypedScalar[_Complex128]],
+        other: Quantity[_TypedScalar[_Float64]] | _TypedScalar[_Float64],
+        /,
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __mul__(
+        self: Quantity[_TypedScalar[_InexactScalar]],
+        other: Quantity[Fractionable] | Fractionable,
+        /,
+    ) -> Quantity[_InexactScalar]: ...
+    @overload
+    def __mul__(
+        self: Quantity[_TypedScalar[_Float32]], other: Quantity[complex] | complex, /
+    ) -> Quantity[_Complex64]: ...
+    @overload
+    def __mul__(
+        self: Quantity[_TypedScalar[_Float64]], other: Quantity[complex] | complex, /
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __mul__(
+        self: Quantity[_TypedScalar[_ComplexScalar]], other: Quantity[complex] | complex, /
+    ) -> Quantity[_ComplexScalar]: ...
     @overload
     def __mul__(
         self, other: Unit | _LinearUnitSource | Factor | SymbolicConstant, /
@@ -967,6 +1181,36 @@ class Quantity(Generic[T]):
     def __mul__(self, other: Quantity[Magnitude] | Magnitude, /) -> Quantity[Magnitude]: ...
     @overload
     def __rmul__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        other: Quantity[_TypedScalar[_FloatingScalar]] | _TypedScalar[_FloatingScalar],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+    @overload
+    def __rmul__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[_TypedScalar[_ComplexScalar]] | _TypedScalar[_ComplexScalar],
+        /,
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __rmul__(
+        self: Quantity[_TypedScalar[_InexactScalar]],
+        other: Quantity[Fractionable] | Fractionable,
+        /,
+    ) -> Quantity[_InexactScalar]: ...
+    @overload
+    def __rmul__(
+        self: Quantity[_TypedScalar[_Float32]], other: Quantity[complex] | complex, /
+    ) -> Quantity[_Complex64]: ...
+    @overload
+    def __rmul__(
+        self: Quantity[_TypedScalar[_Float64]], other: Quantity[complex] | complex, /
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __rmul__(
+        self: Quantity[_TypedScalar[_ComplexScalar]], other: Quantity[complex] | complex, /
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __rmul__(
         self, other: Unit | _LinearUnitSource | Factor | SymbolicConstant, /
     ) -> Quantity[T]: ...
     @overload
@@ -1041,8 +1285,62 @@ class Quantity(Generic[T]):
     def __rmul__(self, other: Magnitude, /) -> Quantity[Magnitude]: ...
     @overload
     def __truediv__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[_TypedScalar[_ComplexScalar]] | _TypedScalar[_ComplexScalar],
+        /,
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __truediv__(
+        self: Quantity[_TypedScalar[_Float32]],
+        other: Quantity[_TypedScalar[_Complex64]] | _TypedScalar[_Complex64],
+        /,
+    ) -> Quantity[_Complex64]: ...
+    @overload
+    def __truediv__(
+        self: Quantity[_TypedScalar[_Complex64]],
+        other: Quantity[_TypedScalar[_Float32]] | _TypedScalar[_Float32],
+        /,
+    ) -> Quantity[_Complex64]: ...
+    @overload
+    def __truediv__(
+        self: Quantity[_TypedScalar[_Float64]],
+        other: Quantity[_TypedScalar[_Complex128]] | _TypedScalar[_Complex128],
+        /,
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __truediv__(
+        self: Quantity[_TypedScalar[_Complex128]],
+        other: Quantity[_TypedScalar[_Float64]] | _TypedScalar[_Float64],
+        /,
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __truediv__(
+        self: Quantity[_TypedScalar[_InexactScalar]],
+        other: Quantity[Fractionable] | Fractionable,
+        /,
+    ) -> Quantity[_InexactScalar]: ...
+    @overload
+    def __truediv__(
+        self: Quantity[_TypedScalar[_Float32]], other: Quantity[complex] | complex, /
+    ) -> Quantity[_Complex64]: ...
+    @overload
+    def __truediv__(
+        self: Quantity[_TypedScalar[_Float64]], other: Quantity[complex] | complex, /
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __truediv__(
+        self: Quantity[_TypedScalar[_ComplexScalar]], other: Quantity[complex] | complex, /
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __truediv__(
         self, other: Unit | _LinearUnitSource | Factor | SymbolicConstant, /
     ) -> Quantity[T]: ...
+    @overload
+    def __truediv__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        other: Quantity[_TypedScalar[_FloatingScalar]] | _TypedScalar[_FloatingScalar],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
     @overload
     def __truediv__(
         self: Quantity[_DTypeValue[_FloatingScalar]],
@@ -1173,6 +1471,36 @@ class Quantity(Generic[T]):
     def __truediv__(self, other: Quantity[Magnitude] | Magnitude, /) -> Quantity[Magnitude]: ...
     @overload
     def __rtruediv__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        other: Quantity[_TypedScalar[_FloatingScalar]] | _TypedScalar[_FloatingScalar],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+    @overload
+    def __rtruediv__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[_TypedScalar[_ComplexScalar]] | _TypedScalar[_ComplexScalar],
+        /,
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __rtruediv__(
+        self: Quantity[_TypedScalar[_InexactScalar]],
+        other: Quantity[Fractionable] | Fractionable,
+        /,
+    ) -> Quantity[_InexactScalar]: ...
+    @overload
+    def __rtruediv__(
+        self: Quantity[_TypedScalar[_Float32]], other: Quantity[complex] | complex, /
+    ) -> Quantity[_Complex64]: ...
+    @overload
+    def __rtruediv__(
+        self: Quantity[_TypedScalar[_Float64]], other: Quantity[complex] | complex, /
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __rtruediv__(
+        self: Quantity[_TypedScalar[_ComplexScalar]], other: Quantity[complex] | complex, /
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __rtruediv__(
         self: Quantity[_DTypeValue[_FloatingScalar]],
         other: Quantity[_DTypeValue[_FloatingScalar]] | _DTypeValue[_FloatingScalar],
         /,
@@ -1268,6 +1596,22 @@ class Quantity(Generic[T]):
     ) -> Quantity[Magnitude]: ...
     @overload
     def __pow__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        exponent: _TypedScalar[_FloatingScalar],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+    @overload
+    def __pow__(
+        self: Quantity[_TypedScalar[_Complex64 | _Complex128]],
+        exponent: _TypedScalar[_Float64],
+        /,
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __pow__(
+        self: Quantity[_TypedScalar[_InexactScalar]], exponent: int | float, /
+    ) -> Quantity[_InexactScalar]: ...
+    @overload
+    def __pow__(
         self: Quantity[Array], exponent: Array | Quantity[Array], /
     ) -> Quantity[NumpyValue]: ...
     @overload
@@ -1298,6 +1642,22 @@ class Quantity(Generic[T]):
     def __pow__(self: Quantity[Scalar], exponent: Fractionable, /) -> Quantity[Scalar]: ...
     @overload
     def __pow__(self, exponent: Fractionable, /) -> Quantity[Magnitude]: ...
+    @overload
+    def __iadd__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        other: Quantity[_TypedScalar[_FloatingScalar]] | _TypedScalar[_FloatingScalar],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+    @overload
+    def __iadd__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[_TypedScalar[_ComplexScalar]] | _TypedScalar[_ComplexScalar],
+        /,
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __iadd__(
+        self: Quantity[_TypedScalar[_Float64]], other: Quantity[Fractionable] | Fractionable, /
+    ) -> Quantity[_Float64]: ...
     @overload
     def __iadd__[P: _Point[Any]](self, other: _Point[P], /) -> P: ...
     @overload
@@ -1339,6 +1699,22 @@ class Quantity(Generic[T]):
     @overload
     def __iadd__(self, other: Quantity[Magnitude] | Magnitude, /) -> Quantity[Magnitude]: ...
     @overload
+    def __isub__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        other: Quantity[_TypedScalar[_FloatingScalar]] | _TypedScalar[_FloatingScalar],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+    @overload
+    def __isub__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[_TypedScalar[_ComplexScalar]] | _TypedScalar[_ComplexScalar],
+        /,
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __isub__(
+        self: Quantity[_TypedScalar[_Float64]], other: Quantity[Fractionable] | Fractionable, /
+    ) -> Quantity[_Float64]: ...
+    @overload
     def __isub__[A: WritableArray](self: Quantity[A], other: object, /) -> Quantity[A]: ...
     @overload
     def __isub__(
@@ -1376,6 +1752,24 @@ class Quantity(Generic[T]):
     ) -> Quantity[Scalar]: ...
     @overload
     def __isub__(self, other: Quantity[Magnitude] | Magnitude, /) -> Quantity[Magnitude]: ...
+    @overload
+    def __imul__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        other: Quantity[_TypedScalar[_FloatingScalar]] | _TypedScalar[_FloatingScalar],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+    @overload
+    def __imul__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[_TypedScalar[_ComplexScalar]] | _TypedScalar[_ComplexScalar],
+        /,
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __imul__(
+        self: Quantity[_TypedScalar[_InexactScalar]],
+        other: Quantity[Fractionable] | Fractionable,
+        /,
+    ) -> Quantity[_InexactScalar]: ...
     @overload
     def __imul__[A: WritableArray](self: Quantity[A], other: object, /) -> Quantity[A]: ...
     @overload
@@ -1429,6 +1823,24 @@ class Quantity(Generic[T]):
     @overload
     def __imul__(self, other: Quantity[Magnitude] | Magnitude, /) -> Quantity[Magnitude]: ...
     @overload
+    def __itruediv__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        other: Quantity[_TypedScalar[_FloatingScalar]] | _TypedScalar[_FloatingScalar],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+    @overload
+    def __itruediv__(
+        self: Quantity[_TypedScalar[_ComplexScalar]],
+        other: Quantity[_TypedScalar[_ComplexScalar]] | _TypedScalar[_ComplexScalar],
+        /,
+    ) -> Quantity[_ComplexScalar]: ...
+    @overload
+    def __itruediv__(
+        self: Quantity[_TypedScalar[_InexactScalar]],
+        other: Quantity[Fractionable] | Fractionable,
+        /,
+    ) -> Quantity[_InexactScalar]: ...
+    @overload
     def __itruediv__[A: WritableArray](self: Quantity[A], other: object, /) -> Quantity[A]: ...
     @overload
     def __itruediv__(
@@ -1472,6 +1884,22 @@ class Quantity(Generic[T]):
     ) -> Quantity[Scalar]: ...
     @overload
     def __itruediv__(self, other: Quantity[Magnitude] | Magnitude, /) -> Quantity[Magnitude]: ...
+    @overload
+    def __ipow__(
+        self: Quantity[_TypedScalar[_FloatingScalar]],
+        exponent: _TypedScalar[_FloatingScalar],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+    @overload
+    def __ipow__(
+        self: Quantity[_TypedScalar[_Complex64 | _Complex128]],
+        exponent: _TypedScalar[_Float64],
+        /,
+    ) -> Quantity[_Complex128]: ...
+    @overload
+    def __ipow__(
+        self: Quantity[_TypedScalar[_InexactScalar]], exponent: int | float, /
+    ) -> Quantity[_InexactScalar]: ...
     @overload
     def __ipow__[A: WritableArray](  # pyright: ignore[reportOverlappingOverload]
         self: Quantity[A], exponent: object, /
@@ -2283,6 +2711,12 @@ class Quantity(Generic[T]):
     ) -> Quantity[_NumpyArrayOf[S]]: ...
     @overload
     def flatten(self: Quantity[Array], order: str = 'C') -> Quantity[NumpyArray]: ...
+    @overload
+    def __abs__(self: Quantity[_TypedScalar[_Complex64]], /) -> Quantity[_Float32]: ...
+    @overload
+    def __abs__(self: Quantity[_TypedScalar[_Complex128]], /) -> Quantity[_Float64]: ...
+    @overload
+    def __abs__(self: Quantity[_TypedScalar[_FloatingScalar]], /) -> Quantity[_FloatingScalar]: ...
     @overload
     def __abs__(
         self: Quantity[_DTypeValue[_Complex64]], /

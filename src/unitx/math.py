@@ -25,6 +25,7 @@ from ._numerics.numpy_typing import (
     _FloatingScalar,
     _InexactScalar,
     _NumpyValueOf,
+    _TypedScalar,
 )
 from .exceptions import DimensionError
 from .factor import Factor, SymbolicConstant
@@ -67,6 +68,11 @@ _Float64Input: TypeAlias = _DTypeValue[_Float64] | Quantity[_DTypeValue[_Float64
 class _RealFunction(Protocol):
     @overload
     def __call__(
+        self, x: _TypedScalar[_FloatingScalar] | Quantity[_TypedScalar[_FloatingScalar]], /
+    ) -> Quantity[_FloatingScalar]: ...
+
+    @overload
+    def __call__(
         self, x: _DTypeValue[_FloatingScalar] | Quantity[_DTypeValue[_FloatingScalar]], /
     ) -> Quantity[_NumpyValueOf[_FloatingScalar]]: ...
 
@@ -82,6 +88,11 @@ def _typed_real(function: Callable[[_Input], _Result]) -> _RealFunction:
 
 
 class _ExpFunction(Protocol):
+    @overload
+    def __call__(
+        self, x: _TypedScalar[_InexactScalar] | Quantity[_TypedScalar[_InexactScalar]], /
+    ) -> Quantity[_InexactScalar]: ...
+
     @overload
     def __call__(
         self, x: _DTypeValue[_InexactScalar] | Quantity[_DTypeValue[_InexactScalar]], /
@@ -106,6 +117,11 @@ def _typed_exp(
 class _ConjFunction(Protocol):
     @overload
     def __call__(
+        self, x: _TypedScalar[_InexactScalar] | Quantity[_TypedScalar[_InexactScalar]], /
+    ) -> Quantity[_InexactScalar]: ...
+
+    @overload
+    def __call__(
         self, x: _DTypeValue[_InexactScalar] | Quantity[_DTypeValue[_InexactScalar]], /
     ) -> Quantity[_NumpyValueOf[_InexactScalar]]: ...
 
@@ -128,6 +144,30 @@ def _typed_conj(function: Callable[[_ComplexInput], Quantity[Magnitude]]) -> _Co
 class _HypotFunction(Protocol):
     @overload
     def __call__(
+        self,
+        x: _TypedScalar[_FloatingScalar] | Quantity[_TypedScalar[_FloatingScalar]],
+        y: _TypedScalar[_FloatingScalar] | Quantity[_TypedScalar[_FloatingScalar]],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+
+    @overload
+    def __call__(
+        self,
+        x: _TypedScalar[_Float64] | Quantity[_TypedScalar[_Float64]],
+        y: _ScalarInput,
+        /,
+    ) -> Quantity[_Float64]: ...
+
+    @overload
+    def __call__(
+        self,
+        x: _ScalarInput,
+        y: _TypedScalar[_Float64] | Quantity[_TypedScalar[_Float64]],
+        /,
+    ) -> Quantity[_Float64]: ...
+
+    @overload
+    def __call__(
         self, x: _Float64Input, y: _Float64Input | _ScalarInput, /
     ) -> Quantity[_NumpyValueOf[_Float64]]: ...
 
@@ -148,6 +188,39 @@ class _HypotFunction(Protocol):
 
 def _typed_hypot(function: Callable[..., _Result]) -> _HypotFunction:
     return cast(_HypotFunction, function)
+
+
+class _Atan2Function(Protocol):
+    @overload
+    def __call__(
+        self,
+        y: _TypedScalar[_FloatingScalar] | Quantity[_TypedScalar[_FloatingScalar]],
+        x: _TypedScalar[_FloatingScalar] | Quantity[_TypedScalar[_FloatingScalar]],
+        /,
+    ) -> Quantity[_FloatingScalar]: ...
+
+    @overload
+    def __call__(
+        self, y: _TypedScalar[_Float64] | Quantity[_TypedScalar[_Float64]], x: _ScalarInput, /
+    ) -> Quantity[_Float64]: ...
+
+    @overload
+    def __call__(
+        self, y: _ScalarInput, x: _TypedScalar[_Float64] | Quantity[_TypedScalar[_Float64]], /
+    ) -> Quantity[_Float64]: ...
+
+    @overload
+    def __call__(self, y: _ArrayInput, x: _Input, /) -> Quantity[Array]: ...
+
+    @overload
+    def __call__(self, y: _ScalarInput, x: _ArrayInput, /) -> Quantity[Array]: ...
+
+    @overload
+    def __call__(self, y: _ScalarInput, x: _ScalarInput, /) -> Quantity[float]: ...
+
+
+def _typed_atan2(function: Callable[[_Input, _Input], _Result]) -> _Atan2Function:
+    return cast(_Atan2Function, function)
 
 
 def _as_quantity(x: _ComplexInput, *, allow_complex: bool = False) -> Quantity[Magnitude]:
@@ -355,18 +428,7 @@ def hypot(*coordinates: _Input) -> _Result:
     return Quantity(_math.hypot(*values), unit)
 
 
-@overload
-def atan2(y: _ArrayInput, x: _Input, /) -> Quantity[Array]: ...
-
-
-@overload
-def atan2(y: _ScalarInput, x: _ArrayInput, /) -> Quantity[Array]: ...
-
-
-@overload
-def atan2(y: _ScalarInput, x: _ScalarInput, /) -> Quantity[float]: ...
-
-
+@_typed_atan2
 def atan2(y: _Input, x: _Input, /) -> _Result:
     """Return atan2(y, x) in radians, requiring compatible input dimensions."""
     yq, xq = _as_quantity(y), _as_quantity(x)

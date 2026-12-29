@@ -15,6 +15,41 @@ unp = pytest.importorskip('unitx.numpy')
 
 
 @pytest.mark.parametrize(
+    'family, unit', [(Quantity, 'm'), (AffineQuantity, 'degC'), (LogQuantity, 'dBm')]
+)
+def test_is_array_storage(family: Any, unit: str) -> None:
+    raw = np.arange(6.0).reshape(2, 3)[:, ::-1]
+    raw.flags.writeable = False
+    q = family(raw, unit)
+    assert unp.is_array(q)
+    assert unp.is_array(q, ndim=np.int32(2))
+    assert not unp.is_array(q, ndim=1)
+    assert q.value is raw and not raw.flags.writeable
+    assert unp.is_array(family(np.array(2.0), unit), ndim=0)
+    assert not unp.is_array(family(np.float64(2.0), unit), ndim=0)
+    assert not unp.is_array(family(2.0, unit))
+    assert not unp.is_array(raw)
+
+
+def test_is_array_reduction() -> None:
+    q = Quantity(np.zeros((0, 2, 3), dtype=np.complex128), 'V')
+    total = q.sum(axis=(1, 2))
+    assert unp.is_array(total, ndim=1)
+    assert total.shape == (0,) and total.dtype == q.dtype
+    assert not unp.is_array(total.sum())
+
+
+def test_is_array_invalid_ndim() -> None:
+    with pytest.raises(ValueError, match='ndim must be nonnegative'):
+        unp.is_array(Quantity(np.zeros(2), 'm'), ndim=-1)
+
+
+def test_is_array_invalid_index() -> None:
+    with pytest.raises(TypeError):
+        unp.is_array(Quantity(np.zeros(2), 'm'), ndim=1.5)
+
+
+@pytest.mark.parametrize(
     'family, unit', [(Quantity, 'cm'), (AffineQuantity, 'degC'), (LogQuantity, 'dBm')]
 )
 @pytest.mark.parametrize('name', ['zeros_like', 'ones_like', 'empty_like', 'full_like'])
@@ -78,6 +113,23 @@ def test_typed_numpy_scalar_templates() -> None:
     filled = unp.full_like(q, Quantity(30, 'cm'), np.float32)
     assert filled.dtype == np.dtype(np.float32) and filled.unit is q.unit
     np.testing.assert_allclose(filled.value, 0.3)
+
+
+def test_typed_numpy_norm() -> None:
+    q = Quantity(np.array([[3 + 4j, 0j], [0j, -12j]]), Unit('V', scale=Factor(2)))
+    assert unp.norm(q).unit == q.unit
+    assert unp.norm(q).value == 13
+    counts = unp.norm(q, ord=0, axis=-1, keepdims=True)
+    assert counts.unit == Unit()
+    np.testing.assert_array_equal(counts.value, [[1], [1]])
+
+
+@pytest.mark.parametrize(
+    'value', [np.ones(2), AffineQuantity(np.ones(2), 'degC'), LogQuantity(np.ones(2), 'dBm')]
+)
+def test_typed_numpy_norm_invalid(value: Any) -> None:
+    with pytest.raises(TypeError, match='linear Quantity'):
+        unp.norm(value)
 
 
 def test_typed_numpy_calculus_steps() -> None:
