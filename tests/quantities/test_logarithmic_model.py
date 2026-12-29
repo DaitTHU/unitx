@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import copy
+import math
 import operator
 import pickle
-from decimal import Decimal, localcontext
+from decimal import Decimal, Inexact, Overflow, Rounded, Underflow, localcontext
 from fractions import Fraction
 
 import pytest
@@ -23,6 +24,7 @@ from unitx import (
 )
 from unitx._numerics.conversion import compatible, convert
 from unitx.exceptions import DimensionError, SerializationError
+from unitx.factor import Factor, pi
 from unitx.logunit import LogKind
 from unitx.serialization import from_dict, to_dict
 from unitx.si import si
@@ -133,6 +135,115 @@ def test_log_quantity_explicit_physical_boundary() -> None:
             convert(1, source, target)
 
 
+@pytest.mark.parametrize(('kind', 'coefficient'), [('power', 10), ('amplitude', 20)])
+@pytest.mark.parametrize('exponent', [-400, 400])
+def test_quantity_to_log_extreme_ratios(kind: LogKind, coefficient: int, exponent: int) -> None:
+    ratio = Fraction(10) ** exponent
+    expected = coefficient * exponent
+    for quantity in (ratio * si.one, 1.0 * (Factor(10) ** exponent * si.one)):
+        assert quantity.to_log(si.dB, kind=kind).value == pytest.approx(expected)
+    fractional = (3 * ratio * si.one).to_log(si.dB, kind=kind)
+    assert fractional.value == pytest.approx(expected + coefficient * math.log10(3))
+
+
+def test_quantity_to_log_near_unity() -> None:
+    increment = Fraction(1, 10**20)
+    ratio = (1 + increment) * si.one
+    result = ratio.to_log(si.dB, kind='power')
+    assert result.value == pytest.approx(1e-19 / math.log(10), rel=1e-15, abs=0)
+
+
+@pytest.mark.parametrize(
+    ('value', 'unit', 'target', 'shift'),
+    [(1e307, si.W, si.dBm, 30), (math.ulp(0.0), si.mW, si.dBW, -30)],
+)
+def test_log_quantity_extreme_physical_input(
+    value: float, unit: Unit, target: LogUnit, shift: int
+) -> None:
+    reading = LogQuantity.from_quantity(value * unit, target)
+    assert reading.value == pytest.approx(10 * math.log10(value) + shift)
+    assert reading.to_quantity(unit).value == pytest.approx(value, rel=1e-13, abs=0)
+
+
+@pytest.mark.parametrize(
+    ('reading', 'target', 'unit', 'expected'),
+    [(3100.0, si.dBm, si.W, 1e307), (-3300.0, si.dBW, Unit('yW'), 1e-306)],
+)
+def test_log_quantity_extreme_physical_output(
+    reading: float, target: LogUnit, unit: Unit, expected: float
+) -> None:
+    value = (reading @ target).to_quantity(unit)
+    assert value.value == pytest.approx(expected, rel=1e-13, abs=0)
+
+
+@pytest.mark.parametrize('value', [-math.ulp(0.0), -math.inf])
+def test_log_quantity_invalid_negative_input(value: float) -> None:
+    with pytest.raises(ValueError, match='nonnegative'):
+        LogQuantity.from_quantity(value * si.mW, si.dBW)
+
+
+@pytest.mark.parametrize('exponent', [-400, 400])
+def test_log_quantity_extreme_reference_shift(exponent: int) -> None:
+    reference = 3 * (Factor(10) ** exponent * si.W)
+    level = si.dB(reference, kind='power')
+    expected = 10 * (exponent + math.log10(3))
+    assert (0 @ level).value_in(si.dBW) == pytest.approx(expected)
+    assert (0 @ si.dBW).value_in(level) == pytest.approx(-expected)
+
+
+def test_log_quantity_extreme_symbolic_scale() -> None:
+    unit = pi**1000 * si.W
+    level = si.dB(1 * unit, kind='power')
+    expected = 10000 * math.log10(math.pi)
+    reading = LogQuantity.from_quantity(1.0 * unit, si.dBW)
+    assert reading.value == pytest.approx(expected)
+    assert reading.to_quantity(unit).value == pytest.approx(1)
+    precise = LogQuantity.from_quantity(Decimal(1) * unit, si.dBW)
+    assert precise.to_quantity(unit).value == Decimal(1)
+    assert (0 @ level).value_in(si.dBW) == pytest.approx(expected)
+    with pytest.raises(TypeError, match='approximate'):
+        (0 @ level) == (0 @ si.dBW)
+
+
+def test_log_quantity_decimal_exponent_range() -> None:
+    with localcontext(prec=6, Emin=-40, Emax=40):
+        high = LogQuantity.from_quantity(Decimal('1e40') * si.W, si.dBm)
+        low = LogQuantity.from_quantity(Decimal('1e-45') * si.mW, si.dBW)
+        assert high.value == Decimal(430) and low.value == Decimal(-480)
+        assert isinstance(high.value, Decimal) and isinstance(low.value, Decimal)
+        assert high.to_quantity(si.W).value == Decimal('1e40')
+        assert low.to_quantity(si.mW).value == Decimal('1e-45')
+
+
+@pytest.mark.parametrize('inverse', [False, True])
+def test_log_quantity_decimal_signals(inverse: bool) -> None:
+    def convert_level() -> object:
+        if inverse:
+            return (Decimal(1) @ si.dBm).to_quantity(si.W)
+        return LogQuantity.from_quantity(Decimal('1.0001') * si.W, si.dBm)
+
+    with localcontext(prec=3) as context:
+        context.clear_flags()
+        convert_level()
+        assert context.flags[Inexact] and context.flags[Rounded]
+        context.clear_flags()
+        context.traps[Inexact] = True
+        with pytest.raises(Inexact):
+            convert_level()
+        assert context.flags[Inexact] and context.flags[Rounded]
+
+
+def test_log_quantity_decimal_large_exponents() -> None:
+    with localcontext(prec=8, Emin=-40, Emax=40) as context:
+        context.traps[Overflow] = context.traps[Underflow] = True
+        for exponent in (10000, -10000):
+            physical = Decimal(f'1e{exponent}') * si.W
+            level = LogQuantity.from_quantity(physical, si.dBm)
+            assert level.value == 10 * (exponent + 3)
+            with pytest.raises(Overflow if exponent > 0 else Underflow):
+                level.to_quantity(si.W)
+
+
 @pytest.mark.parametrize('precision', [2, 28, 50])
 def test_log_unit_defining_anchor_exactness(precision: int) -> None:
     coordinate = LogUnit(1 * si.W, at=1, delta_unit=si.dB, kind='power')
@@ -212,6 +323,68 @@ def test_numpy_complete_dimension_writes() -> None:
         with pytest.raises(DimensionError):
             function(target)
     assert np.var(target).dimension == si.dB.dimension**2
+
+
+@pytest.mark.parametrize('dtype', ['float32', 'float64'])
+@pytest.mark.parametrize(('unit', 'target', 'shift'), [(si.W, si.dBm, 30), (si.mW, si.dBW, -30)])
+def test_log_quantity_numpy_physical_range(
+    dtype: str, unit: Unit, target: LogUnit, shift: int
+) -> None:
+    np = pytest.importorskip('numpy')
+    limits = np.finfo(dtype)
+    values = np.array([limits.max, limits.smallest_subnormal, 1, 0, np.inf, np.nan], dtype=dtype)
+    expected = [10 * math.log10(float(x)) + shift for x in values[:3]]
+    with np.errstate(all='raise'):
+        reading = LogQuantity.from_quantity(values * unit, target)
+        scalar = LogQuantity.from_quantity(Quantity(values[0], unit), target)
+    assert reading.dtype == np.dtype(dtype)
+    assert isinstance(scalar.value, np.dtype(dtype).type)
+    np.testing.assert_allclose(reading.value, [*expected, -np.inf, np.inf, np.nan], rtol=2e-7)
+
+
+def test_log_quantity_numpy_integer_scaling() -> None:
+    np = pytest.importorskip('numpy')
+    values = np.array([1, 2, 255], dtype=np.uint8)
+    result = LogQuantity.from_quantity(values * si.W, si.dBm)
+    np.testing.assert_allclose(result.value, 10 * np.log10(values.astype(float)) + 30)
+    coarse = LogUnit(1 * si.W, delta_unit=Factor(100) * si.dB, kind='power')
+    level = np.array([30], dtype=np.uint8) @ coarse
+    np.testing.assert_allclose(level.to_quantity(si.W).value, [1e300])
+
+
+@pytest.mark.parametrize(
+    ('dtype', 'at', 'readings'),
+    [('uint8', 10, [1, 200]), ('int8', -100, [5, 120]), ('uint64', 2**63, [2**63 - 1, 2**63 + 1])],
+)
+def test_log_quantity_numpy_integer_anchor(dtype: str, at: int, readings: list[int]) -> None:
+    np = pytest.importorskip('numpy')
+    level = LogUnit(1 * si.W, delta_unit=si.dB, kind='power', at=at)
+    expected = [10 ** ((reading - at) / 10) for reading in readings]
+    values = np.array(readings, dtype=dtype)
+    with np.errstate(all='raise'):
+        result = (values @ level).to_quantity(si.W)
+        scalar = (values[0] @ level).to_quantity(si.W)
+    np.testing.assert_allclose(result.value, expected)
+    assert scalar.value == pytest.approx(expected[0])
+
+
+@pytest.mark.parametrize(('dtype', 'exponent'), [('float32', 37), ('float64', 307)])
+def test_log_quantity_numpy_extreme_physical_output(dtype: str, exponent: int) -> None:
+    np = pytest.importorskip('numpy')
+    readings = np.array([10 * (exponent + 3), 30, 0, np.nan, np.inf, -np.inf], dtype=dtype)
+    with np.errstate(all='raise'):
+        result = (readings @ si.dBm).to_quantity(si.W)
+        scalar = (readings[0] @ si.dBm).to_quantity(si.W)
+    assert result.dtype == np.dtype(dtype)
+    assert isinstance(scalar.value, np.dtype(dtype).type)
+    np.testing.assert_allclose(result.value, [10.0**exponent, 1, 1e-3, np.nan, np.inf, 0])
+
+
+def test_log_quantity_invalid_negative_numpy_input() -> None:
+    np = pytest.importorskip('numpy')
+    values = np.array([1.0, -math.ulp(0.0)])
+    with np.errstate(all='raise'), pytest.raises(ValueError, match='nonnegative'):
+        LogQuantity.from_quantity(values * si.mW, si.dBW)
 
 
 def test_numpy_log_quantity_storage_and_family() -> None:

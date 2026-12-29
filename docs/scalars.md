@@ -86,6 +86,10 @@ magnitude without arithmetic or rounding. Irrational residual scales require
 numerical approximation; Decimal conversion uses the float approximation's
 shortest decimal representation.
 
+For built-in complex magnitudes the positive unit scale applies to each
+component. For example, converting `complex(float('inf'), 2)` from volts
+to millivolts preserves the infinite real part and gives an imaginary part of 2000.
+
 Addition and subtraction first convert the right operand to the left
 quantity's unit. When an int operand is aligned with a Decimal magnitude,
 it is scaled in the Decimal domain. Mixed built-in float/Decimal operands

@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from decimal import Decimal
+from fractions import Fraction
 from typing import TYPE_CHECKING
 
 import pytest
 
-from unitx import LogQuantity
+from unitx import AffineUnit, LogQuantity, LogUnit
 from unitx.affinequantity import AffineQuantity
 from unitx.exceptions import DimensionError
+from unitx.factor import Factor, pi
 from unitx.imperial import imperial
 from unitx.quantity import Quantity
 from unitx.si import si
@@ -65,6 +68,125 @@ def test_numpy_add_sub_and_comparison() -> None:
     np.testing.assert_array_equal(q == q, [True, True])
     assert isinstance(q == Quantity(1, 'V'), np.ndarray)
     assert np.all(np.isclose(q, q, rtol=0, atol=Quantity(1, 'dB')))
+
+
+@pytest.mark.parametrize(
+    ('left', 'right'),
+    [
+        (np.array([0.29]) @ si.m, np.array([29.0]) @ si.cm),
+        (np.array([5.1]) @ si.degC, np.array([278.25]) @ si.K),
+        (np.array([0.1]) @ si.dBW, np.array([30.1]) @ si.dBm),
+        (
+            np.array([0.29]) @ si.dBW,
+            np.array([29.0]) @ LogUnit(1 * si.W, delta_unit=si.dB / Factor(100), kind='power'),
+        ),
+    ],
+)
+def test_point_array_comparison_symmetry(
+    left: AffineQuantity | LogQuantity, right: AffineQuantity | LogQuantity
+) -> None:
+    np.testing.assert_array_equal(left == right, right == left)
+    np.testing.assert_array_equal(left < right, right > left)
+    np.testing.assert_array_equal(left.isclose(right), right.isclose(left))
+    np.testing.assert_array_equal(left.isclose(right), left == right)
+
+
+def test_point_array_comparison_at_large_common_origin() -> None:
+    seconds = AffineUnit(10**100 * si.s, delta_unit=si.s)
+    millis = AffineUnit(10**100 * si.s, delta_unit=si.ms)
+    a, b = np.array([1.0]) @ seconds, np.array([500.0]) @ millis
+    assert (a > b).all() and (b < a).all()
+    assert a.isclose(b, abs_tol=0.5 * si.s).all()
+    assert b.isclose(a, abs_tol=0.5 * si.s).all()
+
+
+@pytest.mark.parametrize('multiplier', [Factor(2), Factor(pi)])
+def test_point_array_comparison_cancels_tiny_common_scale(multiplier: Factor) -> None:
+    step = Factor(10) ** -400 * si.m
+    left = np.array([1.0]) @ step
+    right = np.array([1.0]) @ (multiplier * step)
+    assert (left < right).all() and (right > left).all()
+
+
+def test_log_quantity_array_comparison_cancels_large_anchor_readings() -> None:
+    a = LogUnit(1 * si.W, delta_unit=si.dB, kind='power', at=10**30)
+    b = LogUnit(1 * si.W, delta_unit=si.dB, kind='power', at=10**30 + 1)
+    x, y = np.array([1.0]) @ a, np.array([1.0]) @ b
+    assert (x > y).all() and (y < x).all()
+
+
+def test_point_array_integer_comparison_preserves_translations() -> None:
+    one = AffineUnit(1 * si.m)
+    ten = AffineUnit(10 * si.m)
+    small = np.array([4], dtype=np.uint8) @ si.m
+    large = np.array([250], dtype=np.uint8) @ ten
+    assert (large > small).all() and (small < large).all()
+    for dtype in (np.int64, np.uint64):
+        high = np.array([2**53 + 2], dtype=dtype) @ si.m
+        low = np.array([2**53], dtype=dtype) @ one
+        assert (high > low).all() and (low < high).all()
+        assert (high != low).all()
+    shifted = LogUnit(1 * si.W, delta_unit=si.dB, kind='power', at=1)
+    a = np.array([1], dtype=np.uint64) @ shifted
+    b = np.array([0], dtype=np.uint64) @ si.dBW
+    assert (a == b).all() and (b == a).all()
+
+
+@pytest.mark.parametrize('dtype', [np.int64, np.uint64])
+def test_point_array_large_integer_broadcast_tolerance(dtype: type) -> None:
+    values = np.array([2**60], dtype=dtype)
+    a, b = values @ si.m, values @ AffineUnit(1 * si.m)
+    tolerance = np.array([0.0, 0.5, 1.0]) * si.m
+    for left, right in ((a, b), (b, a)):
+        result = np.isclose(left, right, rtol=0, atol=tolerance)
+        np.testing.assert_array_equal(result, [False, False, True])
+        np.testing.assert_array_equal(result[:1], left.isclose(right))
+
+
+def test_point_array_integer_comparison_at_storage_limits() -> None:
+    shifted = AffineUnit(1 * si.m)
+    exact = (2**63 - 1) @ shifted
+    high = np.array([2**63], dtype=np.uint64) @ si.m
+    assert (exact == high).all() and (high == exact).all()
+    assert not (exact == np.array([-(2**63)], dtype=np.int64) @ si.m).any()
+    biggest = np.array([2**64 - 1], dtype=np.uint64)
+    a, b = biggest @ shifted, biggest @ si.m
+    assert (a > b).all() and (b < a).all()
+    assert not np.array_equal(a, b, equal_nan=True)
+    assert not np.array_equiv(a, b)
+    assert not np.isclose(a, b, rtol=0, atol=0).any()
+    assert not np.isclose(a, b, rtol=0, atol=0.5 * si.m).any()
+    assert np.isclose(a, b, rtol=0, atol=si.m * 1).all()
+    for nonfinite in (np.inf, np.nan):
+        other = np.array([nonfinite]) @ si.m
+        assert not np.array_equal(a, other, equal_nan=True)
+        assert not a.isclose(other, abs_tol=1 * si.m).any()
+
+
+@pytest.mark.parametrize('tolerance', [Fraction(1, 2), Decimal('0.5')])
+def test_point_array_real_scalar_tolerance(tolerance: Fraction | Decimal) -> None:
+    a, b = np.array([0.5, 1.5]) @ si.m, 100 @ si.cm
+    np.testing.assert_array_equal(a.isclose(b, abs_tol=tolerance * si.m), [True, True])
+
+
+def test_point_array_scaled_integer_tolerance() -> None:
+    a, b = np.array([0, 200], dtype=np.uint8) @ si.cm, 0 @ si.cm
+    atol = np.uint8(3) * si.m
+    assert np.allclose(a, b, rtol=0, atol=atol)
+    assert a.isclose(b, abs_tol=atol).all()
+
+
+def test_point_array_scaled_relative_tolerance_invalid() -> None:
+    point = np.array([1.0]) @ si.K
+    with pytest.raises(ValueError, match='must be zero'):
+        point.isclose(point, rel_tol=np.uint8(128) * (Factor(2) * si.one))
+
+
+def test_point_numpy_isclose_scalar_nan() -> None:
+    a, b = float('nan') @ si.dBm, Decimal('NaN') @ si.dBW
+    assert np.isclose(a, b, rtol=0, atol=0, equal_nan=True)
+    assert not np.isclose(a, b, rtol=0, atol=0)
+    assert not np.isclose(10**400 @ si.dBm, b, rtol=0, atol=0, equal_nan=True)
 
 
 @pytest.mark.parametrize(

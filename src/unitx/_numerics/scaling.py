@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from decimal import Decimal
+from decimal import Decimal, getcontext
 from fractions import Fraction
 from typing import Any, cast
 
@@ -24,11 +24,30 @@ def scale_value(value: Magnitude, factor: Factor) -> Magnitude:
         if not value.is_finite() or value.is_zero():
             return value * 1
         rational, irrational = factor.decompose()
-        scaled = Fraction(value) * rational
         if irrational != one:
-            scaled *= Fraction(Decimal(str(irrational.value)))
+            rational *= Fraction(Decimal(str(irrational.value)))
+        # A logarithmic ratio may carry a huge exponent. Keep enough powers
+        # of ten in the fraction to preserve the preferred exponent and Rounded
+        # flag: below one or above the working precision, further shifts only
+        # move the decimal point. Bit lengths bound decimal digit counts.
+        sign, digits, exponent = value.as_tuple()
+        assert isinstance(exponent, int)
+        lower = -len(digits) - rational.numerator.bit_length()
+        upper = getcontext().prec + rational.denominator.bit_length()
+        bounded = min(max(exponent, lower), upper)
+        if bounded != exponent:
+            value = Decimal((sign, digits, bounded))
+        scaled = Fraction(value) * rational
         # Round the final value once, avoiding intermediate Decimal range loss.
-        return Decimal(scaled.numerator) / Decimal(scaled.denominator)
+        numerator = Decimal(scaled.numerator)
+        if bounded != exponent:
+            sign, digits, _ = numerator.as_tuple()
+            numerator = Decimal((sign, digits, exponent - bounded))
+        return numerator / Decimal(scaled.denominator)
+    if type(value) is complex and not (math.isfinite(value.real) and math.isfinite(value.imag)):
+        # A positive real unit scale preserves the other component of a NaN or infinity.
+        multiplier = factor.value
+        return complex(value.real * multiplier, value.imag * multiplier)
     return cast(Scalar, value * cast(Scalar, factor.value))
 
 

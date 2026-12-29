@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import math
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import MAX_EMAX, MIN_EMIN, Decimal, getcontext, localcontext
 from fractions import Fraction
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from .._numerics import is_numpy_object
-from .._numerics.scaling import scale_value
+from .._numerics.scaling import affine_value, scale_value
 from ..dimension import _LOG_DIMENSION, DIMENSIONLESS
 from ..exceptions import DimensionError
-from ..factor import Factor, ln10, one
+from ..factor import Factor, ln10, one, ten
 
 if TYPE_CHECKING:
     from ..unit import Unit
@@ -21,6 +24,8 @@ type LogKind = Literal['power', 'amplitude']
 
 _POWER_COEFFICIENT = ln10 / 2
 _AMPLITUDE_COEFFICIENT = Factor(ln10)
+_FLOAT_LOG_MIN = math.log10(sys.float_info.min)
+_FLOAT_LOG_MAX = math.log10(sys.float_info.max)
 
 
 def _ten_exponent(ratio: Fraction) -> int | None:
@@ -35,33 +40,115 @@ def _ten_exponent(ratio: Fraction) -> int | None:
     return exponent if numerator == denominator == 1 else None
 
 
-def _log10(value: Any) -> Any:
+def _float_scale(scale: Factor) -> tuple[float | None, float]:
+    """Return a normal multiplier when available, and its logarithm in any case."""
+    try:
+        multiplier = float(scale)
+    except OverflowError:
+        pass
+    else:
+        if multiplier >= sys.float_info.min:
+            return multiplier, math.log10(multiplier)
+    # The scale itself need not fit a float for its logarithm to be finite.
+    return None, math.fsum(
+        math.log10(base) * exponent for base, exponent in scale._monomial.components()
+    )
+
+
+def _log10_fraction(ratio: Fraction) -> float:
+    """Evaluate a positive ratio without losing its range or its departure from one."""
+    if ratio.denominator == 1:
+        return math.log10(ratio.numerator)
+    if Fraction(1, 2) <= ratio <= 2:
+        return math.log1p(ratio - 1) / math.log(10)
+    if sys.float_info.min <= ratio <= sys.float_info.max:
+        return math.log10(ratio)
+    return math.log10(ratio.numerator) - math.log10(ratio.denominator)
+
+
+def _decimal_offset(scale: Factor) -> Decimal | None:
+    """Use a log offset only if Decimal scaling cannot evaluate a symbolic residual."""
+    if not scale.is_rational() and _float_scale(scale.decompose()[1])[0] is None:
+        return Decimal(str(_float_scale(scale)[1]))
+    return None
+
+
+@contextmanager
+def _wide_decimal_range() -> Iterator[None]:
+    """Extend only the exponent range, preserving signals even when a trap fires."""
+    outer = getcontext()
+    with localcontext(Emax=MAX_EMAX, Emin=MIN_EMIN) as inner:
+        try:
+            yield
+        finally:
+            outer.flags.update(inner.flags)
+
+
+def _log10(value: Any, scale: Factor) -> Any:
+    """Take log10 of a physical ratio, checking its sign before any scaling."""
     if is_numpy_object(value):
         from .._numerics.numpy import logarithm_magnitude
 
-        return logarithm_magnitude(value)
+        return logarithm_magnitude(value, *_float_scale(scale))
+    if isinstance(value, Decimal) and value.is_nan():
+        return value.log10()
     if value < 0:
         error_message = 'Logarithmic conversion requires nonnegative physical values.'
         raise ValueError(error_message)
     if isinstance(value, Decimal):
-        return Decimal('-Infinity') if value.is_zero() else value.log10()
-    return -math.inf if value == 0 else math.log10(value)
+        if value.is_zero():
+            return Decimal('-Infinity')
+        if scale == one:
+            return value.log10()
+        if (offset := _decimal_offset(scale)) is not None:
+            return value.log10() + offset
+        # The intermediate ratio can exceed the context's exponent range even
+        # when the logarithm fits. Keep its precision and round the log normally.
+        with _wide_decimal_range():
+            ratio = cast(Decimal, scale_value(value, scale))
+        return ratio.log10()
+    if value == 0:
+        return -math.inf
+    if isinstance(value, (int, Fraction)):
+        rational, residual = scale.decompose()
+        result = _log10_fraction(value * rational)
+        return result if residual == one else result + _float_scale(residual)[1]
+    multiplier, offset = _float_scale(scale)
+    if multiplier is not None:
+        scaled = value * multiplier
+        if sys.float_info.min <= scaled <= sys.float_info.max:
+            return math.log10(scaled)
+    return math.log10(value) + offset
 
 
-def _exp10(value: Any) -> Any:
+def _exp10(value: Any, scale: Factor) -> Any:
+    """Evaluate the physical value including its reference in the requested unit."""
     if isinstance(value, complex):
         error_message = 'Logarithmic conversion requires real magnitudes.'
         raise TypeError(error_message)
     if is_numpy_object(value):
         from .._numerics.numpy import exponential_magnitude
 
-        return exponential_magnitude(value)
+        return exponential_magnitude(value, *_float_scale(scale))
     if isinstance(value, Decimal):
-        return Decimal(10) ** value
+        if scale == one:
+            return Decimal(10) ** value
+        if (offset := _decimal_offset(scale)) is not None:
+            return Decimal(10) ** (value + offset)
+        with _wide_decimal_range():
+            ratio = Decimal(10) ** value
+        return scale_value(ratio, scale)
     if isinstance(value, (int, Fraction)) and Fraction(value).denominator == 1:
         n = int(value)
-        return 10**n if n >= 0 else Fraction(1, 10**-n)
-    return 10.0**value
+        if not scale.is_rational():
+            return (ten**n * scale).value
+        return scale_value(10**n if n >= 0 else Fraction(1, 10**-n), scale)
+    if scale == one:
+        return 10.0**value
+    multiplier, shift = _float_scale(scale)
+    if multiplier is not None and _FLOAT_LOG_MIN < value < _FLOAT_LOG_MAX:
+        return 10.0**value * multiplier
+    return 10.0 ** (value + shift)
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,15 +161,28 @@ class _LogConvention:
     def coefficient(self) -> Factor:
         return _POWER_COEFFICIENT if self.kind == 'power' else _AMPLITUDE_COEFFICIENT
 
-    def to_ratio(self, value: Any, delta: Factor) -> Any:
-        return _exp10(scale_value(value, delta / self.coefficient))
+    def to_ratio(
+        self, value: Any, delta: Factor, scale: Factor = one, *, at: Fraction = Fraction(0)
+    ) -> Any:
+        step = delta / self.coefficient
+        if is_numpy_object(value):
+            from .._numerics.numpy_operands import logarithmic_exponent
+
+            exponent = logarithmic_exponent(value, at, step)
+        else:
+            exponent = scale_value(affine_value(value, 1, -at), step)
+        return _exp10(exponent, scale)
 
     def to_log(self, value: Any, source: Factor, target: Factor) -> Any:
-        return scale_value(_log10(scale_value(value, source)), self.coefficient / target)
+        return scale_value(_log10(value, source), self.coefficient / target)
 
-    def shift(self, ratio: Fraction | float, delta: Factor, *, exact: bool = False) -> Any:
+    def shift(self, ratio: Fraction, scale: Factor, delta: Factor, *, exact: bool = False) -> Any:
+        rational, residual = scale.decompose()
+        ratio *= rational
+        if residual == one and ratio == 1:
+            return 0
         coefficient = self.coefficient / delta
-        exponent = _ten_exponent(ratio) if isinstance(ratio, Fraction) else None
+        exponent = _ten_exponent(ratio) if residual == one else None
         if exponent is not None:
             if exact and exponent and coefficient.decompose()[1] != one:
                 error_message = (
@@ -90,14 +190,12 @@ class _LogConvention:
                 )
                 raise TypeError(error_message)
             return exponent * coefficient.value
-        if ratio == 1:
-            return 0
         if exact:
             error_message = (
                 'These references require approximate comparison; convert explicitly first.'
             )
             raise TypeError(error_message)
-        return math.log10(ratio) * coefficient.value
+        return _log10(ratio, residual) * coefficient.value
 
 
 _POWER_CONVENTION = _LogConvention('power')

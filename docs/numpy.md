@@ -52,6 +52,8 @@ value. NumPy controls dtype promotion, rounding, and overflow. Conversion
 allocates and never writes to the input. Integer overflow, multiplier
 conversion errors, and float overflow/underflow remain possible, including for
 extended precision inputs. Conversion never creates Fraction/Decimal arrays.
+For complex magnitudes the real scale multiplies each component independently,
+so an infinite real part preserves a finite imaginary part and conversely.
 
 Python Decimal and Fraction scalar operands (including Quantity magnitudes
 such as `SI.h` and `SI.kB`) enter NumPy computations as Python floats. NumPy
@@ -63,7 +65,14 @@ unsupported. Formal unit powers retain exact Fraction/Decimal exponents even
 though the numerical kernel uses floating exponents.
 
 Comparisons broadcast and return bare boolean results. Equal unit factors
-compare native values; otherwise both operands convert to coherent SI values.
+compare native values. Different factors normally convert both operands to
+coherent SI values. If a complete multiplier underflows to zero or overflows
+the Python float range, comparison cancels the unit scales first. For a rational
+ratio it uses the coarser input unit. For a symbolic ratio the multipliers are
+the square root of the ratio and its reciprocal.
+Integral scale changes on integer arrays use a widened integer comparison
+when necessary, avoiding wraparound in the input dtype. Fractional scale
+changes and comparisons involving floats still use NumPy numerical precision.
 Different dimensions yield False equality / True inequality masks; ordering
 raises DimensionError. Bare numbers/arrays are dimensionless. These numerical
 rules are distinct from Python scalar Quantity's exact comparison and hash
@@ -512,7 +521,8 @@ See [multiple outputs](numpy/writes.md#multiple-output-decompositions) for
 ## Close comparisons
 
 `q.isclose(other, rel_tol=1e-9, abs_tol=0)` uses the symmetric formula in
-coherent SI coordinates:
+coherent SI coordinates (with the same cancellation for out-of-range unit
+multipliers as equality):
 `abs(a-b) <= max(rel_tol * max(abs(a), abs(b)), abs_tol)`.
 `np.isclose` instead uses `abs(a-b) <= atol + rtol*abs(b)` with defaults
 rtol=1e-5 and atol=1e-8; `np.allclose` reduces that mask. Tolerances broadcast
@@ -520,14 +530,22 @@ and must be finite, nonnegative, and real. Relative tolerance is dimensionless;
 absolute tolerance matches the operands' dimension. Nonzero bare absolute
 tolerance is dimensionless, so dimensional `np.isclose` calls need a Quantity
 atol or zero. Matching infinities are close; NaNs require equal_nan=True.
-The NumPy path enters at least float64 before subtraction, preserving
-longdouble when present; large integers may lose precision. Mixed NumPy
+For linear complex quantities, both formulas use the modulus of the complex
+difference. A complex infinity matches only an equal complex value. With
+`equal_nan=True`, two complex values containing NaN compare close, including
+when the NaNs occur in different components. Linear close comparisons enter at least float64 or complex128 **before
+unit conversion**, including for real tolerances. This avoids integer
+wraparound during alignment and subtraction. Extended precision is retained
+when present. Large integers may lose precision. Mixed NumPy
 operations accept supported arrays/scalars or Python int/float/complex,
 Decimal, and Fraction scalars under the conversion rule above.
 
 ```python
 np.isclose(q, Quantity(a * 100, 'cm'), atol=Quantity(1e-8, 'm'))
 q.isclose(Quantity(a * 100, 'cm'), abs_tol=Quantity(1e-8, 'm'))
+voltage = Quantity(np.array([1 + 2j]), 'V')
+reference = Quantity(np.array([1000 + 2001j]), 'mV')
+assert np.allclose(voltage, reference, rtol=0, atol=Quantity(1.1, 'mV'))
 ```
 
 See the [typing guide](typing.md) for magnitude annotations, optional-dependency

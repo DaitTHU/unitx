@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from decimal import Decimal
 from fractions import Fraction
-from typing import TYPE_CHECKING, Any, Self, cast
+from typing import TYPE_CHECKING, Any, Self
 
 from .._immutable import _Immutable
-from .._numerics import Magnitude, is_numpy_object
-from .._numerics.scaling import _coordinate_scalar, affine_value, scale_value
+from .._numerics import Magnitude
+from .._numerics.scaling import _coordinate_scalar, _finite, affine_value
 from ..dimension import _LOG_DIMENSION, Dimension
 from ..exceptions import DimensionError
-from ..factor import Factor, one
+from ..factor import Factor
 from ..unit import Unit
 from .logarithms import LogKind, _log_convention
 
@@ -106,20 +106,19 @@ class _LogMapping(_Immutable):
         return obj
 
     def _shift_from(self, source: _LogMapping, *, exact: bool = False) -> Any:
-        ratio = scale_value(
+        return _log_convention(self.kind).shift(
             source.reference.value / self.reference.value,
             source.reference.unit.factor / self.reference.unit.factor,
-        )
-        return _log_convention(self.kind).shift(
-            cast(Fraction | float, ratio), self.delta_unit.factor, exact=exact
+            self.delta_unit.factor,
+            exact=exact,
         )
 
-    def _value_in(self, value: Any, target: _LogMapping) -> Any:
+    def _conversion_terms(self, target: _LogMapping) -> tuple[Any, Any]:
         if not isinstance(target, _LogMapping) or self.dimension != target.dimension:
             error_message = 'Logarithmic conversion requires compatible logarithmic coordinates.'
             raise DimensionError(error_message)
         if self == target:
-            return value
+            return 1, 0
         a = (
             self.delta_unit.factor
             / target.delta_unit.factor
@@ -129,16 +128,18 @@ class _LogMapping(_Immutable):
         offset = target._shift_from(self)
         if self.at or target.at:
             offset += target.at - a.value * self.at
-        return affine_value(value, a.value, offset)
+        return a.value, offset
+
+    def _value_in(self, value: Any, target: _LogMapping) -> Any:
+        return affine_value(value, *self._conversion_terms(target))
 
     def _physical_value(self, value: Any, target: Unit) -> Any:
         if target.dimension != self.dimension:
             error_message = 'Physical exit requires a compatible physical unit.'
             raise DimensionError(error_message)
         factor = Factor(self.reference.value) * self.reference.unit.factor / target.factor
-        relative = affine_value(value, 1, -self.at)
-        return scale_value(
-            _log_convention(self.kind).to_ratio(relative, self.delta_unit.factor), factor
+        return _log_convention(self.kind).to_ratio(
+            value, self.delta_unit.factor, factor, at=self.at
         )
 
     def _reading_from(self, value: Any, source: Unit) -> Any:
@@ -153,23 +154,15 @@ class _LogMapping(_Immutable):
         from ..quantity import Quantity
 
         assert isinstance(other, _LogMapping)
-        if self == other:
+        if self == other or not _finite(a) or not _finite(b):
             return op(a, b)
-        if not is_numpy_object(a) and not is_numpy_object(b):
-            try:
-                a, b = Fraction(a), Fraction(b)
-            except (ValueError, OverflowError):
-                pass
-            ratio = self.delta_unit.factor / other.delta_unit.factor
-            if ratio.decompose()[1] != one:
-                if self.reference == other.reference:
-                    return op(
-                        Quantity(affine_value(a, 1, -self.at), self.delta_unit),
-                        Quantity(affine_value(b, 1, -other.at), other.delta_unit),
-                    )
-                error_message = (
-                    'These coordinates require approximate alignment; convert explicitly first.'
-                )
-                raise TypeError(error_message)
-            self._shift_from(other, exact=True)
-        return op(a, other._value_in(b, self))
+        a, b = Fraction(a) - self.at, Fraction(b) - other.at
+        if self.reference == other.reference:
+            return op(Quantity(a, self.delta_unit), Quantity(b, other.delta_unit))
+        ratio = other.delta_unit.factor / self.delta_unit.factor
+        if not ratio.is_rational():
+            error_message = (
+                'These coordinates require approximate alignment; convert explicitly first.'
+            )
+            raise TypeError(error_message)
+        return op(a, b * ratio.value + self._shift_from(other, exact=True))

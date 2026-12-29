@@ -69,6 +69,22 @@ def scale_magnitude(value: Any, factor: Factor, *, where: Any = True) -> Any:
     if isinstance(multiplier, Fraction):
         multiplier = float(multiplier)
     # Do not pass a Fraction to NumPy (it would create object dtype).
+    if isinstance(value, (complex, np.complexfloating)) or (
+        isinstance(value, np.ndarray) and value.dtype.kind == 'c'
+    ):
+        # A real scale acts independently on both components. Complex
+        # multiplication would introduce spurious 0 * inf cross-terms.
+        array: np.ndarray[Any, np.dtype[np.complexfloating[Any, Any]]] = np.asarray(value)
+        shape = None if where is True else np.broadcast_shapes(array.shape, np.shape(where))
+        result = np.empty_like(array, dtype=array.dtype.newbyteorder('='), shape=shape)
+        mask = where if where is True else np.asarray(where)[..., None]
+        np.multiply(
+            array[..., None].view(array.real.dtype),
+            multiplier,
+            out=result[..., None].view(result.real.dtype),
+            where=mask,
+        )
+        return result[()] if result.ndim == 0 else result
     return np.multiply(value, multiplier, where=where, out=None)
 
 
@@ -89,6 +105,48 @@ def _linear_parts(value: Any) -> tuple[Any, Unit]:
         error_message = 'This operation requires linear quantities or differences.'
         raise UnitOperationError(error_message)
     return _numeric_value(value), _UNITLESS
+
+
+def _comparison_factors(left: Factor, right: Factor) -> tuple[Factor, Factor]:
+    """Keep coherent rounding unless a positive multiplier cannot enter float."""
+    try:
+        if float(left) and float(right):
+            return left, right
+    except OverflowError:
+        pass
+    # A rational ratio selects the coarser input unit after cancellation.
+    ratio = left / right
+    if ratio.is_rational():
+        return (ratio, one) if ratio.value < 1 else (one, one / ratio)
+    # The geometric mean is a symmetric reference for symbolic scales.
+    # Evaluate its relative multipliers without forming either full scale.
+    root = ratio ** Fraction(1, 2)
+    return root, one / root
+
+
+def _linear_comparison_values(
+    left: Any, right: Any, *, where: Any = True
+) -> tuple[Any, Any] | None:
+    """Use the same numeric comparison domain in both operand orders."""
+    a, u = _linear_parts(left)
+    b, v = _linear_parts(right)
+    if not compatible(u, v):
+        return None
+    if u.factor == v.factor:
+        return a, b
+    left_factor, right_factor = _comparison_factors(u.factor, v.factor)
+
+    def scaled(value: Any, factor: Factor) -> Any:
+        if (
+            factor != one
+            and factor.is_integer()
+            and (type(value) is int or _is_numpy_magnitude(value) and value.dtype.kind in 'iu')
+        ):
+            # Use the same range-checked integer arithmetic as for translated points.
+            return wide_affine_magnitude(value, factor.value, 0)
+        return scale_magnitude(value, factor, where=where)
+
+    return scaled(a, left_factor), scaled(b, right_factor)
 
 
 def _align_operands(
@@ -199,3 +257,58 @@ def affine_magnitude(value: Any, a: Any, b: Any) -> Any:
     b = int(b) if isinstance(b, Fraction) and b.denominator == 1 else _numeric_value(b)
     result = np.multiply(value, a) if a != 1 else value
     return np.add(result, b) if b != 0 else result
+
+
+def wide_affine_magnitude(value: Any, scale: Any, offset: Any) -> Any:
+    """Align without integer wraparound, using Python integers beyond 64 bits."""
+    if scale == 1 and offset == 0:
+        return _numeric_value(value)
+    if not _is_numpy_magnitude(value):
+        from .scaling import affine_value
+
+        result = affine_value(value, scale, offset)
+        if type(value) is int and isinstance(result, Fraction) and result.denominator == 1:
+            return result.numerator
+        return _numeric_value(result)
+    if value.dtype.kind not in 'iu':
+        return affine_magnitude(_numeric_value(value), scale, offset)
+    raw = np.asarray(value)
+    if not all(
+        isinstance(term, (int, Fraction)) and term.denominator == 1 for term in (scale, offset)
+    ):
+        return affine_magnitude(raw.astype(np.float64), scale, offset)
+    if not raw.size:
+        return raw
+    multiplier, shift = int(scale), int(offset)
+
+    def integer_dtype(low: int, high: int) -> Any:
+        low, high = low * multiplier + shift, high * multiplier + shift
+        if -(1 << 63) <= low and high < 1 << 63:
+            return np.int64
+        if 0 <= low and high < 1 << 64:
+            return np.uint64
+        return None
+
+    limits = np.iinfo(raw.dtype)
+    dtype = integer_dtype(limits.min, limits.max)
+    if dtype is None:
+        dtype = integer_dtype(int(raw.min()), int(raw.max()))
+    if dtype is None:
+        # This temporary stays internal when even the actual extrema exceed fixed widths.
+        return raw.astype(object) * multiplier + shift
+    # The range check makes the final 64-bit representation exact. Unsigned
+    # arithmetic also handles negative shifts and large cancelling intermediates.
+    result = raw.astype(np.uint64, copy=False)
+    if multiplier != 1:
+        result = np.multiply(result, np.uint64(multiplier % (1 << 64)))
+    if shift:
+        result = np.add(result, np.uint64(shift % (1 << 64)))
+    return result.view(dtype)
+
+
+def logarithmic_exponent(value: Any, at: Fraction, scale: Factor) -> Any:
+    """Subtract the defining reading before rounding an integer difference to float."""
+    relative = wide_affine_magnitude(value, 1, -at)
+    if value.dtype.kind in 'iu':
+        relative = np.asarray(relative, dtype=np.float64)
+    return scale_magnitude(relative, scale)

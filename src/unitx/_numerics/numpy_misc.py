@@ -14,6 +14,8 @@ from .numpy_creation import _readings
 from .numpy_operands import (
     _boolean_condition,
     _delta_unit,
+    _is_supported_operand,
+    _linear_comparison_values,
     _linear_parts,
     _operand_parts,
     _selection_parts,
@@ -104,10 +106,23 @@ def _cumulative(
 def _array_equality(func: Any, a1: Any, a2: Any, **kwargs: Any) -> Any:
     if isinstance(a1, _Point) != isinstance(a2, _Point):
         return False
-    try:
-        a, b, _ = _selection_parts(a1, a2)
-    except DimensionError:
-        return False
+    if not all(_is_supported_operand(x) for x in (a1, a2)):
+        error_message = 'Array equality requires numeric scalars, ndarrays, quantities or points.'
+        raise TypeError(error_message)
+    if isinstance(a1, _Point):
+        from .._coordinates.points import _comparison_values
+
+        if not a1.unit._compatible_with(a2.unit):
+            return False
+        a, b, _ = _comparison_values(a1, a2)
+    else:
+        values = _linear_comparison_values(a1, a2)
+        if values is None:
+            return False
+        a, b = values
+    if kwargs.get('equal_nan') and (np.asarray(a).dtype.hasobject or np.asarray(b).dtype.hasobject):
+        # The only object temporary here holds exact, out-of-range integers; it has no NaNs.
+        kwargs['equal_nan'] = False
     return func(a, b, **kwargs)
 
 

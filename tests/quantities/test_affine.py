@@ -247,6 +247,36 @@ def test_cross_log_scale_comparison_retains_symbolic_identity() -> None:
         LogQuantity(0, np_watt) == LogQuantity(30, 'dBm')
 
 
+def test_log_quantity_exact_readings_with_scaled_nepers() -> None:
+    fine = LogUnit(1 * si.W, delta_unit=si.Np, kind='power')
+    coarse = LogUnit(1000 * si.mW, delta_unit=Factor(2) * si.Np, kind='power')
+    left, right = Fraction(1, 10) @ fine, Fraction(1, 20) @ coarse
+    assert left == right and right == left
+    assert left.value_in(coarse) == Fraction(1, 20)
+    assert isinstance(left.value_in(coarse), Fraction)
+    high, low = (2**53 + 1) @ fine, 2**52 @ coarse
+    assert high > low and low < high
+    assert high != low and low != high
+
+
+def test_log_quantity_invalid_approximate_reference_equality() -> None:
+    almost_watt = math.pi * (si.W / pi)
+    level = si.dB(almost_watt, kind='power')
+    assert almost_watt != 1 * si.W
+    a, b = 0 @ level, 0 @ si.dBW
+    for left, right in ((a, b), (b, a)):
+        with pytest.raises(TypeError, match='approximate'):
+            left == right
+        assert left.to(right.unit).value == pytest.approx(0)
+
+
+def test_log_quantity_quiet_decimal_nan() -> None:
+    ratio = Quantity(Decimal('NaN'), '')
+    assert ratio.to_log(si.dB, kind='power').value.is_qnan()
+    power = Decimal('NaN') * si.W
+    assert LogQuantity.from_quantity(power, si.dBm).value.is_qnan()
+
+
 def test_affine_unit_independent_type() -> None:
     from unitx.unit import Unit
 

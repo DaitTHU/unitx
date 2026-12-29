@@ -424,6 +424,90 @@ def test_close_symmetric_vs_numpy_and_units() -> None:
     )
 
 
+def test_quantity_numpy_isclose_complex() -> None:
+    left = Quantity(np.array([[10j], [1 + 2j]]), 'V')
+    right = Quantity(np.array([9000j, 1000 + 2000j]), 'mV')
+    expected = np.array([[False, False], [False, True]])
+    np.testing.assert_array_equal(np.isclose(left, right, atol=0, rtol=0.1), expected)
+    expected[0, 0] = True
+    np.testing.assert_array_equal(left.isclose(right, rel_tol=0.1), expected)
+    assert np.allclose(left[1], right[1], atol=Quantity(0, 'V'))
+    # The distance is hypot(3, 4) mV, even when individual components are smaller.
+    perturbed = left[1] + Quantity(np.complex128(3 + 4j), 'mV')
+    assert not np.allclose(left[1], perturbed, rtol=0, atol=Quantity(4.1, 'mV'))
+    assert np.allclose(left[1], perturbed, rtol=0, atol=Quantity(5.1, 'mV'))
+
+
+@pytest.mark.parametrize('dtype', [np.uint8, np.int8, np.int16, np.float16])
+def test_quantity_numpy_isclose_promotes_before_alignment(dtype: DTypeLike) -> None:
+    # A metre scale change must give the same mask as comparing in float64.
+    x = Quantity(np.array([44, 100], dtype=dtype), 'cm')
+    y = Quantity(np.array([3, 1], dtype=dtype), 'm')
+    for a, b in ((x, y), (y, x)):
+        np.testing.assert_array_equal(np.isclose(a, b, rtol=0, atol=0), [False, True])
+        assert not np.allclose(a, b, rtol=0, atol=0)
+        np.testing.assert_array_equal(a.isclose(b, rel_tol=0), [False, True])
+
+
+def test_quantity_numpy_isclose_promotes_tolerances() -> None:
+    a = Quantity(np.array([0, 0], dtype=np.uint8), 'cm')
+    b = Quantity(np.array([100, 250], dtype=np.uint8), 'cm')
+    limit = Quantity(np.array([[1], [3]], dtype=np.uint8), 'm')
+    np.testing.assert_array_equal(
+        np.isclose(a, b, rtol=0, atol=limit), [[True, False], [True, True]]
+    )
+    # A nonzero relative tolerance must not wrap to zero during normalization.
+    rtol = Quantity(np.uint8(128), Factor(2) * Unit())
+    assert np.allclose(a, b, rtol=rtol, atol=0)
+    assert a.isclose(b, rel_tol=rtol).all()
+
+
+def test_quantity_numpy_isclose_low_precision_large_scale() -> None:
+    x = Quantity(np.array([100.0], dtype=np.float16), 'km')
+    y = Quantity(np.array([100000.0]), 'm')
+    with np.errstate(over='raise'):
+        assert np.allclose(y, x, rtol=0, atol=0)
+        assert x.isclose(y, rel_tol=0).all()
+        assert np.allclose(y, Quantity(0, 'm'), rtol=0, atol=x)
+
+
+def test_quantity_numpy_isclose_complex_nonfinite() -> None:
+    z = Quantity(np.array([complex(np.inf, 2), complex(1, -np.inf), complex(np.nan, 0)]), 'V')
+    other = Quantity(np.array([complex(np.inf, 2000), complex(1000, -np.inf), np.nan]), 'mV')
+    with np.errstate(invalid='raise'):
+        np.testing.assert_array_equal(np.isclose(z, other, atol=0), [True, True, False])
+        assert np.allclose(other, z, atol=0, equal_nan=True)
+        np.testing.assert_array_equal(z.isclose(other), [True, True, False])
+        assert not np.isclose(z[0], Quantity(complex(np.inf, 3), 'V'), atol=0)
+
+
+@pytest.mark.parametrize('dtype', ['complex64', '>c16', np.clongdouble])
+def test_quantity_numpy_complex_unit_conversion(dtype: DTypeLike) -> None:
+    values = np.array([complex(np.inf, -2), complex(-3, -np.inf), complex(np.nan, 4)], dtype=dtype)
+    z = Quantity(values[::-1], 'mV')
+    with np.errstate(invalid='raise'):
+        result = z.value_in('V')
+        np.testing.assert_array_equal(result.real, z.value.real * 0.001)
+        np.testing.assert_array_equal(result.imag, z.value.imag * 0.001)
+    assert result.dtype == np.result_type(values, 0.001)
+    assert result.flags.owndata
+    assert not np.shares_memory(values, result)
+
+
+def test_quantity_numpy_isclose_complex_broadcast_tolerance() -> None:
+    z = Quantity(np.array([3j, 4j]), 'V')
+    expected = np.array([[False, False], [True, False], [True, True]])
+    tolerance = Quantity(np.array([[0.0], [3000.0], [4000.0]]), 'mV')
+    np.testing.assert_array_equal(np.isclose(z, Quantity(0, 'V'), atol=tolerance), expected)
+
+
+@pytest.mark.parametrize('name', ['rtol', 'atol'])
+def test_quantity_numpy_isclose_complex_tolerance_invalid(name: str) -> None:
+    z = Quantity(np.array([1j]), '')
+    with pytest.raises(ValueError, match='finite and nonnegative'):
+        np.isclose(z, z, **{name: 1 + 0j})
+
+
 @pytest.mark.parametrize('tolerance', [np.array([-0.1]), np.array([np.inf]), np.array([np.nan])])
 def test_close_bad_tolerances(tolerance: NDArray[np.generic]) -> None:
     q = Quantity(np.arange(3.0), 'm')

@@ -38,8 +38,10 @@ from .numpy_operands import (
     _UNITLESS,
     _align_operands,
     _boolean_condition,
+    _comparison_factors,
     _delta_unit,
     _is_supported_operand,
+    _linear_comparison_values,
     _linear_parts,
     _numeric_value,
     _operand_parts,
@@ -275,24 +277,16 @@ def _dispatch_ufunc(ufunc: Any, inputs: tuple[Any, ...], kwargs: dict[str, Any])
             raise DimensionError('Convert logarithmic quantities to physical ratios first.')
         return Quantity(ufunc(a, b, **kwargs), Unit('rad') if ufunc is np.arctan2 else unit)
     if ufunc in _COMPARISON_UFUNC_SET:
-        a, u = _linear_parts(inputs[0])
-        b, v = _linear_parts(inputs[1])
-        if not compatible(u, v):
+        values = _linear_comparison_values(*inputs, where=where)
+        if values is None:
             if ufunc in (np.equal, np.not_equal):
                 # Broadcast even when dimensions alone determine the answer.
-                shape = np.broadcast_shapes(np.shape(a), np.shape(b))
+                shape = np.broadcast_shapes(*(np.shape(_linear_parts(x)[0]) for x in inputs))
                 result = np.full(shape, ufunc is np.not_equal, dtype=bool)
                 return np.equal(result, True, **kwargs)
-            raise DimensionError('Cannot compare quantities with different dimensions.')
-        # A fixed canonical domain makes mixed scalar/array comparison symmetric.
-        ratio = u.factor / v.factor
-        if ratio == one:
-            return ufunc(a, b, **kwargs)
-        return ufunc(
-            scale_magnitude(a, u.factor, where=where),
-            scale_magnitude(b, v.factor, where=where),
-            **kwargs,
-        )
+            error_message = 'Cannot compare quantities with different dimensions.'
+            raise DimensionError(error_message)
+        return ufunc(*values, **kwargs)
     a, unit = _linear_parts(inputs[0])
     if ufunc in (np.modf, np.frexp):
         first, second = ufunc(a, **kwargs)
@@ -403,9 +397,12 @@ def compare(left: Any, right: Any, op: Any) -> Any:
 def _convert_tolerance(value: Any, unit: Unit, name: str) -> Any:
     raw, source = _linear_parts(value)
     if not _is_supported_operand(value):
-        raise TypeError(f'{name} must be a real numeric scalar or array.')
+        error_message = f'{name} must be a real numeric scalar or array.'
+        raise TypeError(error_message)
+    raw = np.asarray(raw, dtype=np.result_type(raw, np.float64))
     if np.iscomplexobj(raw) or not np.all(np.isfinite(raw)) or np.any(np.less(raw, 0)):
-        raise ValueError(f'{name} must be finite and nonnegative.')
+        error_message = f'{name} must be finite and nonnegative.'
+        raise ValueError(error_message)
     # Bare zero absolute tolerance is meaningful in any dimension.
     if (
         isinstance(source, _Coordinate)
@@ -418,43 +415,56 @@ def _convert_tolerance(value: Any, unit: Unit, name: str) -> Any:
             and np.all(np.equal(raw, 0))
         ):
             return raw
-        raise DimensionError(f'{name} has an incompatible dimension.')
-    result = scale_magnitude(raw, source.factor / unit.factor)
+        error_message = f'{name} has an incompatible dimension.'
+        raise DimensionError(error_message)
+    try:
+        result = scale_magnitude(raw, source.factor / unit.factor)
+    except OverflowError:
+        if np.all(np.equal(raw, 0)):
+            return raw
+        raise
     if not np.all(np.isfinite(result)):
-        raise ValueError(f'{name} must be finite after unit conversion.')
+        error_message = f'{name} must be finite after unit conversion.'
+        raise ValueError(error_message)
     return result
+
+
+def _close_values(left: Any, right: Any, *, symmetric: bool) -> tuple[Any, Any, Unit]:
+    """Choose the comparison unit and promote both values before scaling."""
+    a, u = _linear_parts(left)
+    b, v = _linear_parts(right)
+    if not compatible(u, v):
+        error_message = f'Cannot compare quantities with units {str(u)!r} and {str(v)!r}.'
+        raise DimensionError(error_message)
+    if symmetric:
+        left_factor, right_factor = _comparison_factors(u.factor, v.factor)
+        unit = u / left_factor
+    else:
+        unit = u if isinstance(left, Quantity) else v
+        left_factor, right_factor = u.factor / unit.factor, v.factor / unit.factor
+    # An integer conversion can wrap even if the subsequent subtraction
+    # uses floats. Use the same working precision for both operands.
+    dtype = np.result_type(a, b, np.float64)
+    a = scale_magnitude(np.asarray(a, dtype=dtype), left_factor)
+    b = scale_magnitude(np.asarray(b, dtype=dtype), right_factor)
+    return np.asarray(a), np.asarray(b), unit
 
 
 def isclose(
     left: Any, right: Any, rel_tol: Any, abs_tol: Any, *, symmetric: bool, equal_nan: bool = False
 ) -> Any:
     if not _is_supported_operand(left) or not _is_supported_operand(right):
-        raise TypeError('isclose requires supported numeric magnitudes.')
+        error_message = 'isclose requires supported numeric magnitudes.'
+        raise TypeError(error_message)
     if any(
         isinstance(x, (Quantity, _Point)) and isinstance(x.unit, _Coordinate) for x in (left, right)
     ):
         from .._coordinates.points import _isclose
 
         return _isclose(left, right, rel_tol, abs_tol, equal_nan=equal_nan)
-    if symmetric:
-        a, u = _linear_parts(left)
-        b, v = _linear_parts(right)
-        if not compatible(u, v):
-            raise DimensionError('Cannot compare quantities with different dimensions.')
-        # Evaluate the symmetric formula in the same coherent coordinates in
-        # both operand orders, including its absolute tolerance.
-        unit = u / u.factor
-        a, b = scale_magnitude(a, u.factor), scale_magnitude(b, v.factor)
-    else:
-        a, b, unit = _align_operands(left, right)
+    a, b, unit = _close_values(left, right, symmetric=symmetric)
     relative = _convert_tolerance(rel_tol, _UNITLESS, 'rel_tol')
     absolute = _convert_tolerance(abs_tol, unit, 'abs_tol')
-    if np.iscomplexobj(a) or np.iscomplexobj(b):
-        raise TypeError('isclose requires real magnitudes.')
-    # Enter a floating domain before subtraction/abs (unsigned and signed ints
-    # could otherwise wrap). Preserve longdouble when present.
-    dtype = np.result_type(a, b, np.float64)
-    a, b = np.asarray(a, dtype=dtype), np.asarray(b, dtype=dtype)
     with np.errstate(invalid='ignore', over='ignore'):
         reference = np.maximum(np.abs(a), np.abs(b)) if symmetric else np.abs(b)
         limit = (
@@ -1720,17 +1730,47 @@ def power(q: Any, exponent: Any) -> Any:
 # and mixed-input functions retain their separate dispatch paths above.
 
 
-def logarithm_magnitude(value: Any) -> Any:
+def logarithm_magnitude(value: Any, multiplier: float | None, offset: float) -> Any:
+    """Use a direct ratio near the reference and log-space scaling outside its range."""
     if np.iscomplexobj(value) or np.any(value < 0):
-        raise ValueError('Logarithmic conversion requires nonnegative real values.')
+        error_message = 'Logarithmic conversion requires nonnegative real values.'
+        raise ValueError(error_message)
+    if value.dtype.kind in 'iu':
+        value = value.astype(np.float64)
     with np.errstate(divide='ignore'):
-        return np.log10(value)
+        if multiplier == 1:
+            return np.log10(value)
+        limits = np.finfo(value.dtype)
+        if multiplier is None or not limits.tiny <= np.float64(multiplier) <= limits.max:
+            return np.log10(value) + offset
+        with np.errstate(over='ignore', under='ignore'):
+            scaled = np.multiply(value, multiplier)
+        normal = np.isfinite(scaled) & (scaled >= limits.tiny)
+        if np.all(normal):
+            return np.log10(scaled)
+        result = np.where(normal, np.log10(scaled), np.log10(value) + offset)
+        return result[()] if result.ndim == 0 else result
 
 
-def exponential_magnitude(value: Any) -> Any:
+def exponential_magnitude(value: Any, multiplier: float | None, offset: float) -> Any:
+    """Include the reference in the exponent where the power alone is out of range."""
     if np.iscomplexobj(value):
-        raise TypeError('Logarithmic conversion requires real magnitudes.')
-    return np.power(10.0, value)
+        error_message = 'Logarithmic conversion requires real magnitudes.'
+        raise TypeError(error_message)
+    if multiplier == 1:
+        return np.power(10.0, value)
+    limits = np.finfo(value.dtype)
+    if multiplier is None or not limits.tiny <= np.float64(multiplier) <= limits.max:
+        return np.power(10.0, value + offset)
+    with np.errstate(over='ignore', under='ignore'):
+        ratio = np.power(10.0, value)
+    normal = np.isfinite(ratio) & (ratio >= limits.tiny)
+    if np.all(normal):
+        return ratio * multiplier
+    result = np.empty_like(ratio)
+    np.multiply(ratio, multiplier, out=result, where=normal)
+    np.power(10.0, value + offset, out=result, where=~normal)
+    return result[()] if result.ndim == 0 else result
 
 
 def comparison_constant(left: Any, right: Any, value: bool) -> Any:
@@ -1750,6 +1790,30 @@ def affine_close_magnitude(
     if np.iscomplexobj(tolerance) or not np.all(np.isfinite(tolerance)) or np.any(tolerance < 0):
         raise ValueError('Absolute tolerance must be finite and nonnegative.')
     a, b, tolerance, _ = np.broadcast_arrays(a, b, tolerance, relative)
+    if not np.any(tolerance):
+        result = np.equal(a, b)
+        if equal_nan and a.dtype.kind == b.dtype.kind == 'f':
+            return result | (np.isnan(a) & np.isnan(b))
+        return result
+    # Converting large integer coordinates before subtraction can erase an
+    # offset of one, even at a zero entry in a broadcast tolerance array.
+    wide_integers = (
+        a.dtype.kind in 'iu'
+        and b.dtype.kind in 'iu'
+        and any(
+            x.dtype.itemsize == 8 and (np.any(x > 2**53) or np.any(x < -(2**53))) for x in (a, b)
+        )
+    )
+    if wide_integers or a.dtype.hasobject or b.dtype.hasobject:
+
+        def close_integer(x: Any, y: Any, limit: Any) -> bool:
+            try:
+                difference = Fraction(*x.as_integer_ratio()) - Fraction(*y.as_integer_ratio())
+            except (ValueError, OverflowError):
+                return False
+            return abs(difference) <= Fraction(*limit.as_integer_ratio())
+
+        return np.asarray(np.frompyfunc(close_integer, 3, 1)(a, b, tolerance), dtype=bool)[()]
     # Floating subtraction avoids signed/unsigned integer overflow.
     dtype = np.result_type(a, b, np.float64)
     a, b = np.asarray(a, dtype=dtype), np.asarray(b, dtype=dtype)

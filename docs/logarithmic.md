@@ -186,17 +186,37 @@ Use explicit `.to_ratio(kind=...)` and `.to_log(unit, kind=...)`:
 conversion requires a pure logarithmic difference; compound dB/m and dB² need
 to be combined into an appropriate difference before interpretation.
 
-Negative physical inputs are invalid. Zero maps to negative infinity; negative
-infinite readings restore zero physical value. NaNs and positive infinity
-propagate. Integer powers of ten and the dBm/dBW 30 dB shift have exact paths;
-other logarithms/exponentials may require approximate evaluation.
+Negative physical inputs are rejected before applying any positive scale.
+Zero maps to negative infinity and negative infinite readings restore zero
+physical value. Positive infinity and NaNs, including quiet Decimal NaNs,
+propagate. Integer powers of ten and the dBm/dBW 30 dB shift have exact paths.
+Other logarithms and exponentials may require approximate evaluation.
+
+`from_quantity` and `to_log` can return a finite logarithm even when the
+physical ratio would overflow or underflow a float. For example, the power
+ratio of `1e307 W` to one milliwatt is about `1e310`, or 3100 dBm. For
+integer and Fraction inputs the rational part of the scale is combined
+exactly before taking the logarithm. Decimal inputs retain Decimal arithmetic.
+NumPy integer inputs enter the floating domain before scaling. For an integral
+defining reading, integer arrays subtract it exactly before exponentiation. Floating
+inputs use the direct ratio when it is in the normal range, retaining precision
+near the reference, and can otherwise add the logarithms of the magnitude
+and scale. The inverse `to_quantity` likewise includes the reference scale
+in the exponent when the intermediate power of ten would exceed the
+floating-point range. Numerical precision and the range of the final
+result still apply.
 
 ## Comparison and arrays
 
 Exact comparisons retain symbolic factors and reference shifts. Coordinates
 requiring approximate alignment must be converted explicitly before exact
 comparison. `isclose()` uses `rel_tol=0` and an absolute Quantity difference.
+For example, with the same reference and convention, a reading of 1/10 in
+steps of one neper equals a reading of 1/20 in steps of two nepers when
+both are supplied as exact fractions.
 
+Array comparisons align readings in a common logarithmic coordinate in both
+operand orders. They use NumPy precision and avoid exponentiating the readings.
 Array readings use the same storage rules as affine points. Mean/median preserve
 the logarithmic coordinate, standard deviation uses its difference unit, and
 variance uses the squared difference unit. These are statistics of the readings,

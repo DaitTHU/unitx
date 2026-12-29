@@ -865,6 +865,18 @@ def test_quantity_conversion_identity(value: Decimal) -> None:
         assert not any(context.flags.values())
 
 
+@pytest.mark.parametrize('nonfinite', [math.inf, -math.inf, math.nan])
+def test_quantity_complex_nonfinite_conversion(nonfinite: float) -> None:
+    real = Quantity(complex(nonfinite, 2), 'V').value_in('mV')
+    imag = Quantity(complex(-4, nonfinite), 'mV').value_in('V')
+    assert isinstance(real, complex) and real.imag == 2000
+    assert isinstance(imag, complex) and imag.real == -0.004
+    if math.isnan(nonfinite):
+        assert math.isnan(real.real) and math.isnan(imag.imag)
+    else:
+        assert real.real == imag.imag == nonfinite
+
+
 def test_quantity_decimal_conversion() -> None:
     unit = Unit('m', scale=Factor(Fraction(9, 10)))
     with localcontext() as context:

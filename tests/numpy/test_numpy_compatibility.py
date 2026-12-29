@@ -98,6 +98,86 @@ def test_array_equality() -> None:
     assert not np.array_equal(point, Quantity(point.value, 'K'))
 
 
+@pytest.mark.parametrize('func', [np.array_equal, np.array_equiv])
+@pytest.mark.parametrize(
+    ('left', 'right'),
+    [
+        (Quantity(np.array([0.29]), 'm'), Quantity(np.array([29.0]), 'cm')),
+        (AffineQuantity(np.array([0.29]), 'm'), AffineQuantity(np.array([29.0]), 'cm')),
+        (AffineQuantity(np.array([5.1]), 'degC'), AffineQuantity(np.array([278.25]), 'K')),
+        (LogQuantity(np.array([0.1]), 'dBW'), LogQuantity(np.array([30.1]), 'dBm')),
+    ],
+)
+def test_array_equality_operand_order(func: Any, left: Any, right: Any) -> None:
+    assert func(left, right) == func(right, left) == np.equal(left, right).all()
+
+
+def test_array_equality_shape_and_units() -> None:
+    left = Quantity(np.full((2, 1), 0.29), 'm')
+    right = Quantity(np.full(3, 29.0), 'cm')
+    assert not np.array_equal(left, right)
+    assert np.array_equiv(left, right)
+    assert not np.array_equiv(left, Quantity(right.value, 's'))
+    assert not np.array_equal(Quantity(np.empty(0), 'm'), Quantity(np.empty(0), 's'))
+
+
+@pytest.mark.parametrize('exponent', [-400, 400])
+def test_array_equality_extreme_common_scale(exponent: int) -> None:
+    step = Factor(10) ** exponent * Unit('m')
+    left = Quantity(np.array([1.0, 2.0]), step)
+    right = Quantity(np.ones(2), Factor(2) * step)
+    expected = [False, True]
+    for a, b in ((left, right), (right, left)):
+        np.testing.assert_array_equal(np.equal(a, b), expected)
+        assert not np.array_equal(a, b)
+        assert not np.array_equiv(a, b)
+        np.testing.assert_array_equal(a.isclose(b, rel_tol=0, abs_tol=Quantity(0, 'm')), expected)
+        assert np.all(a.isclose(b, rel_tol=0, abs_tol=Quantity(1, step)))
+    symbolic = Quantity(np.ones(1), pi * step)
+    assert np.array_equal(symbolic, Quantity(np.array([float(pi)]), step))
+
+
+def test_array_equality_coherent_rounding() -> None:
+    # Both relative unit conversions round to equality. Coherent values differ.
+    left = Quantity(np.array([1.1]), 'cm')
+    right = Quantity(np.array([11.0]), 'mm')
+    for a, b in ((left, right), (right, left)):
+        assert not np.equal(a, b).item()
+        assert not np.array_equal(a, b)
+        assert not a.isclose(b, rel_tol=0).item()
+
+
+@pytest.mark.parametrize('dtype', [np.int8, np.uint8])
+def test_array_comparison_integer_alignment(dtype: Any) -> None:
+    left = Quantity(np.array([4, 10], dtype=dtype), 'm')
+    right = Quantity(np.array([26, 1], dtype=dtype), 'dam')
+    for a, b in ((left, right), (right, left)):
+        np.testing.assert_array_equal(a == b, [False, True])
+        np.testing.assert_array_equal(a.isclose(b, rel_tol=0), [False, True])
+        assert not np.array_equal(a, b)
+        assert not np.array_equiv(a, b)
+    np.testing.assert_array_equal(left < right, [True, False])
+    np.testing.assert_array_equal(right > left, [True, False])
+
+
+def test_array_comparison_integer_alignment_beyond_storage() -> None:
+    left = Quantity(np.array([2**64 - 1], dtype=np.uint64), 'm')
+    right = Quantity(np.array([2**63], dtype=np.uint64), Factor(2) * Unit('m'))
+    assert (right > left).all() and (left < right).all()
+    assert not np.array_equal(left, right, equal_nan=True)
+    assert not np.array_equiv(right, left)
+
+
+@pytest.mark.parametrize('factor', [Factor(1), Factor(pi)])
+def test_array_equality_finite_relative_scale(factor: Factor) -> None:
+    left = Quantity(np.ones(1), factor * Factor(2) ** -2000 * Unit('m'))
+    right = Quantity(np.ones(1), Factor(5) ** -1000 * Unit('m'))
+    # Both multipliers underflow separately, but their ratio is representable.
+    assert np.greater(left, right).item() and np.less(right, left).item()
+    assert not np.array_equal(left, right)
+    assert not right.isclose(left, rel_tol=0).item()
+
+
 @pytest.mark.parametrize('func', [np.isreal, np.iscomplex, np.isrealobj, np.iscomplexobj])
 def test_complex_predicates(func: Any) -> None:
     for q in (

@@ -150,9 +150,18 @@ tolerance in another difference unit, including across coordinate origins.
 NaNs compare unequal; unsupported exact symbolic sums require an
 explicit numerical conversion before comparison.
 
-Numeric NumPy arrays/scalars are supported. Comparisons produce masks;
+Numeric NumPy arrays/scalars are supported. Comparisons produce masks.
+Across coordinates, both operand orders use the same numerical comparison
+scale and origin. A shared origin cancels before evaluation, so its size
+does not hide small differences between readings. An integral change of
+coordinates uses an integer comparison when all converted readings fit
+signed or unsigned 64-bit storage. Beyond that range comparison uses
+temporary Python integers. Fractional conversions use floating arithmetic
+and can lose precision for large integers.
 `np.asarray(point)` rejects implicit unit removal. Mean/median preserve the point
 coordinate, standard deviation returns a difference, and variance returns its
 squared unit. Arithmetic reductions such as summing points are unsupported.
+Weighted `np.average` and the quantile/percentile functions also preserve
+the point coordinate; their weights and probabilities are dimensionless.
 Indexed assignment and supported output operations stage conversion and casting
 before writing fixed-unit, fixed-dtype buffers. See [NumPy support](numpy.md).

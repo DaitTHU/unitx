@@ -7,7 +7,7 @@ from fractions import Fraction
 from typing import TYPE_CHECKING, Any, Self, cast
 
 from .._immutable import _Immutable
-from .._numerics import Magnitude, is_numpy_object
+from .._numerics import Magnitude
 from .._numerics.scaling import _coordinate_scalar, _finite, affine_value, scale_value
 from ..dimension import Dimension
 from ..exceptions import DimensionError
@@ -82,20 +82,25 @@ class _AffineMapping(_Immutable):
         object.__setattr__(obj, '_delta_unit', delta)
         return obj
 
-    def _value_in(self, value: Any, target: _AffineMapping) -> Any:
+    def _conversion_terms(self, target: _AffineMapping) -> tuple[Any, Any]:
         if not isinstance(target, _AffineMapping) or self.dimension != target.dimension:
             error_message = 'Affine conversion requires compatible linear coordinates.'
             raise DimensionError(error_message)
         if self == target:
-            return value
+            return 1, 0
         a = self.delta_unit.factor / target.delta_unit.factor
+        if self.origin == target.origin:
+            return a.value, 0
         b = cast(
             Any, scale_value(self.origin.value, self.origin.unit.factor / target.delta_unit.factor)
         ) - cast(
             Any,
             scale_value(target.origin.value, target.origin.unit.factor / target.delta_unit.factor),
         )
-        return affine_value(value, a.value, b)
+        return a.value, b
+
+    def _value_in(self, value: Any, target: _AffineMapping) -> Any:
+        return affine_value(value, *self._conversion_terms(target))
 
     def _physical_value(self, value: Any, target: Unit) -> Any:
         if target.dimension != self.dimension:
@@ -113,8 +118,6 @@ class _AffineMapping(_Immutable):
         assert isinstance(other, _AffineMapping)
         if self == other:
             return op(a, b)
-        if is_numpy_object(a) or is_numpy_object(b):
-            return op(a, other._value_in(b, self))
         if self.origin == other.origin:
             return op(Quantity(a, self.delta_unit), Quantity(b, other.delta_unit))
         if not _finite(a) or not _finite(b):

@@ -592,7 +592,9 @@ class Quantity(Generic[T]):
         NumPy inputs broadcast and return bare boolean masks. Their comparison
         uses NumPy numerical evaluation in coherent units, including rounding,
         rather than the exact scalar comparison. Tolerances can broadcast too.
-        Complex magnitudes are unsupported. See `docs/numpy.md` for array rules.
+        NumPy comparisons accept complex magnitudes and use their absolute
+        difference. Scalar-only comparisons require real magnitudes. See
+        `docs/numpy.md` for array rules.
 
         >>> Quantity(0.1 + 0.2, 'm').isclose(Quantity(0.3, 'm'))
         True

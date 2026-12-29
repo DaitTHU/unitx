@@ -27,7 +27,8 @@ being listed in NumPy's inventory does not itself imply unitx support.
   dimensionless input and returns a coherent dimensionless result. Native
   axis/dtype/include_initial rules apply, including the required axis for
   multidimensional input. Both support staged `out` writes and reject points.
-- `array_equal` aligns compatible units/coordinates, requires equal shapes,
+- `array_equal` compares compatible units/coordinates in the same numerical
+  domain as elementwise equality, requires equal shapes,
   and forwards `equal_nan`. `array_equiv` allows native broadcasting. Different
   dimensions, point families/conventions, or point/difference operands return
   False. Conversion and equality use NumPy numerical semantics, including
