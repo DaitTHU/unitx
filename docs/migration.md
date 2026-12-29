@@ -1,5 +1,32 @@
 # Migration notes
 
+## Upgrading to 0.20.0
+
+### NumPy powers and point writes
+
+For dimensional bases, NumPy powers now derive the unit exponent from the
+original number and its exact scale. A nonzero exponent with an irrational
+unit scale raises `TypeError`. If a numerical approximation is intended, pass
+that approximation explicitly, for example `np.power(q, exponent.n)`.
+Dimensionless bases still accept varying numerical exponents.
+
+Indexed assignment, `np.copyto` and `out` now enforce the same logarithmic
+convention as other point writes. Use `target[...] = source.to(target.unit)`
+when a change of convention is intentional.
+
+### Scalar JSON format 3
+
+`to_dict` now writes format 3 for all supported objects. The new format adds
+Python complex magnitudes for linear quantities, storing each component as
+canonical `float.hex()` text. Readers continue to accept format 2 without
+changing its real-scalar domain or definition checks; format 1 remains unsupported.
+
+Upgrade receiving applications before sending new records: a format 2-only
+reader rejects format 3 even when its magnitude is real. Existing format 2
+records need no migration. To rewrite one, load it with `from_dict` under its
+required definition environment and save the result with `to_dict`.
+See [scalar data exchange](serialization.md) for the complete format rules.
+
 ## Upgrading to 0.19.0
 
 ### Mercury columns and Torr

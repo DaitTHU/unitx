@@ -2,6 +2,87 @@
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-29
+
+### Changed
+
+- For dimensional NumPy powers, a nonzero exponent with an irrational
+  remaining scale now raises `TypeError`. Pass an explicit approximation
+  if that is the intended numerical exponent.
+- Implicit point writes, including indexed assignment, `np.copyto` and
+  `out`, now require compatible logarithmic conventions. Use `.to()`
+  explicitly to change convention.
+- **Breaking change.** Scalar JSON writers now emit format 3 for all supported
+  objects. Readers accept formats 2 and 3. Upgrade format 2-only readers
+  before sending new records. Format 1 remains unsupported.
+
+### Fixed
+
+- Keep rational unit exponents exact through NumPy powers, including
+  scaled dimensionless exponents and scalar Fraction and Decimal inputs.
+  Widen integral scale changes on integer power operands to prevent wraparound.
+- Avoid integer wraparound during array comparisons and promote operands
+  and tolerances before linear close comparisons. Preserve small differences
+  between large integer point readings with broadcast tolerances.
+- Order scalar quantities with different irrational scales consistently
+  in either operand order, even outside the floating-point range.
+- Reduce rationally scaled exact arguments before evaluating `sinpi` and
+  `cospi`, including integer arrays.
+- Check physical signs before logarithmic conversion and combine reference
+  scales with logarithms and powers to avoid intermediate range errors.
+  Preserve Decimal rounding signals and avoid expanding large decimal
+  exponents into full integers during scaling.
+- Normalize Fraction and Decimal scalar magnitudes consistently at NumPy
+  computation boundaries, including point arithmetic, statistics, shape and
+  allocation functions.
+- Accept supported NumPy functions' ordinary input keyword names while
+  retaining their positional-only and duplicate-argument restrictions.
+- Compare NumPy arrays in a consistent coordinate in either operand order,
+  including affine and logarithmic readings and the `array_equal` and
+  `array_equiv` predicates. Cancel common unit factors when a coherent
+  multiplier itself underflows or overflows. Avoid integer wraparound when
+  aligning point readings, and cancel shared coordinate offsets where possible.
+- Preserve exact rational readings and symbolic reference scales when
+  comparing scalar logarithmic coordinates. Propagate quiet Decimal NaNs
+  through logarithmic conversion.
+- Apply real unit scales independently to nonfinite complex components, so
+  one NaN or infinity does not contaminate the other component.
+
+### Added
+
+- Add `unitx.numpy.trapezoid_weights` for repeated integration on a
+  one-dimensional linear or affine grid. Weights retain signed intervals
+  and the complete difference unit.
+- Add `Quantity.conj()` and `Quantity.cumsum()` for NumPy magnitudes and
+  `.diagonal()` for linear quantities and both kinds of coordinate readings.
+- Add `unitx.numpy.is_array` to narrow a wrapped result to ndarray storage
+  with an optional rank check, retaining the wrapper and known dtype.
+- Add `unitx.numpy.interp` with typed linear and affine results and the
+  existing NumPy interpolation rules.
+- Preserve Python complex magnitudes in linear Quantity JSON records, including
+  each component's signed zero and nonfinite category, without optional dependencies.
+- Support affine point inputs in weighted averages, quantiles and percentiles,
+  and affine coordinates and sample values in linear interpolation.
+- Add `unitx.testing.assert_allclose` for linear quantities, with unit-aware
+  scalar tolerances, numerical error diagnostics and mismatching indices.
+- Allow affine coordinate arrays as the integration variable in NumPy
+  trapezoidal and SciPy Simpson integration, retaining the difference unit.
+- Support linear complex magnitudes in NumPy close comparisons, with real
+  relative tolerances and unit-compatible absolute tolerances.
+- Add a typed `unitx.numpy.norm` entry for linear quantities.
+
+### Improved
+
+- Retain known NumPy scalar result types through arithmetic and mathematical
+  formulas after reductions, including actual dtype promotion rules.
+- Route supported common NumPy array methods directly through the existing
+  handler table, preserving validation and point semantics.
+- Reuse independent arrays of the destination dtype for indexed writes and
+  batch write values. Snapshot potentially aliased external buffers for
+  indexed assignment and single-output writes.
+- Show the difference unit and reference convention where needed to
+  distinguish anonymous coordinate readings.
+
 ## [0.19.1] - 2026-11-21
 
 ### Fixed
