@@ -147,8 +147,12 @@ With different factors, builtin real values and complex components are
 aligned exactly for equality and hashing. Ordinary numeric subclasses follow
 their base types' alignment. Cross-factor rational comparison does not perform
 an extra native Decimal/float comparison merely to reproduce its signals.
-Decimal/Fraction comparison is supported natively. Ordering cancels common
-irrational factors before approximating any remaining irrational ratio.
+Decimal/Fraction comparison is supported natively. For ordering, matching
+irrational powers cancel first. Each remaining power has the same numerical
+approximation on either side of a comparison. Its coefficient stays rational,
+even outside the float range. This keeps reversed comparisons consistent
+without using a tolerance. Two approximations may tie for ordering even when
+the symbolic expressions differ for equality.
 
 ```pycon
 >>> Quantity(0.1, '') == Quantity(Fraction(1, 10), '')
@@ -157,6 +161,10 @@ False
 True
 >>> len({Quantity(1, 'm'), Quantity(100, 'cm')})
 1
+>>> angle = 10 * si.deg
+>>> rounded = angle.to(si.rad)
+>>> (angle > rounded) == (rounded < angle)
+True
 
 ```
 

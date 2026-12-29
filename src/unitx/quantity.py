@@ -145,7 +145,7 @@ class Quantity(Generic[T]):
     Decimal signals follow the actual comparison operands: native comparisons
     preserve them, while exact cross-factor alignment uses rational coefficients.
     Equality and hashing keep residual irrational factors symbolic. Ordering cancels
-    common factors and approximates only a remaining irrational ratio. Factor's
+    common powers and uses the same approximations in either order. Factor's
     incomplete factorization limits still apply. Custom magnitudes use native
     coefficient arithmetic and comparisons; unhashable magnitudes remain
     unhashable quantities. Truth values follow bool(magnitude).
@@ -520,14 +520,26 @@ class Quantity(Generic[T]):
             return op(cast(Scalar, self.value), other.value)
         value, irrational = self._comparison_pair()
         other_value, other_irrational = other._comparison_pair()
-        ratio = irrational / other_irrational
-        if ratio != one:
-            if isinstance(value, Fraction) and isinstance(other_value, Fraction):
-                if value != 0 and other_value != 0:
-                    value *= Fraction(ratio.value)
-            else:
-                value = cast(Scalar, scale_value(value, ratio))
-        return op(value, other_value)
+        if irrational == other_irrational:
+            return op(value, other_value)
+        if not isinstance(value, Fraction) or not isinstance(other_value, Fraction):
+            return op(scale_value(value, irrational / other_irrational), other_value)
+        # Positive unit factors cannot change the ordering across zero.
+        if not value or not other_value or (value < 0) != (other_value < 0):
+            return op(value, other_value)
+        scale, decade = irrational._ordering_scale(other_irrational)
+        other_scale, other_decade = other_irrational._ordering_scale(irrational)
+        value *= scale
+        other_value *= other_scale
+        left = value.numerator * other_value.denominator
+        right = other_value.numerator * value.denominator
+        # Once 10**n exceeds the opposite integer, further digits cannot
+        # change the order. Bound the allocation by the input coefficients.
+        if decade > other_decade:
+            left *= 10 ** min(decade - other_decade, right.bit_length())
+        elif decade < other_decade:
+            right *= 10 ** min(other_decade - decade, left.bit_length())
+        return op(left, right)
 
     def __lt__(self, other: object, /) -> Any:
         return self._compare(other, operator.lt)

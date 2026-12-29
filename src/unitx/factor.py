@@ -388,6 +388,36 @@ class Factor:
             self._decompose_cache = result
         return result
 
+    def _ordering_scale(self, other: Factor) -> tuple[Fraction, int]:
+        """Return the uncancelled scale for ordering as `coefficient * 10**decade`.
+
+        Each distinct power gets a fixed approximation, independent of its
+        comparison partner. Exact products of these approximations allow common
+        powers to cancel without changing the order.
+        """
+        coefficient, decade = Fraction(1), 0
+        for base, exponent in self._monomial.components():
+            if exponent == other._monomial.exponent_of(base):
+                continue
+            if isinstance(base, SymbolicConstant) and abs(exponent) == 1:
+                # Simple constants, including angle conversions, need no power kernel.
+                coefficient *= Fraction(base.value) ** exponent.numerator
+                continue
+            # Split e log10(b) before exponentiation. Even for enormous powers
+            # only 10**fraction is evaluated, and that lies between 1 and 10.
+            with localcontext(Context(prec=50, Emax=MAX_EMAX, Emin=MIN_EMIN)):
+                value = (
+                    Decimal.from_float(base.value)
+                    if isinstance(base, SymbolicConstant)
+                    else Decimal(base)
+                )
+                shift, fraction = divmod(Fraction(value.log10()) * exponent, 1)
+                coefficient *= Fraction(
+                    Decimal(10) ** (Decimal(fraction.numerator) / fraction.denominator)
+                )
+                decade += shift
+        return coefficient, decade
+
     @property
     def value(self) -> int | Fraction | float:
         """Evaluate exactly when rational, otherwise using float approximations."""

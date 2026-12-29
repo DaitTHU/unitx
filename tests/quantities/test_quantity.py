@@ -494,6 +494,52 @@ def test_quantity_irrational_ordering() -> None:
     assert dimensionless <= 32
 
 
+@pytest.mark.parametrize('degrees', [10, -10, Fraction(1, 3), 0.1, Decimal('0.125')])
+def test_quantity_angle_ordering(degrees: int | float | Fraction | Decimal) -> None:
+    angle = Quantity(degrees, 'deg')
+    rounded = angle.to('rad')
+    assert angle != rounded
+    # Evaluate the one symbolic constant in the exact rational product.
+    a = Fraction(degrees) * Fraction(math.pi) / 180
+    b = Fraction(rounded.value)
+    assert (angle < rounded) == (rounded > angle) == (a < b)
+    assert (angle > rounded) == (rounded < angle) == (a > b)
+    assert (angle <= rounded) == (rounded >= angle) == (a <= b)
+    assert (angle >= rounded) == (rounded <= angle) == (a >= b)
+
+
+def test_quantity_ordering_transitive() -> None:
+    p = Fraction(math.pi)
+    symbolic = Quantity(p, pi * Unit('m'))
+    numeric = Quantity(p**2, 'm')
+    squared = Quantity(1, pi**2 * Unit('m'))
+    # A tie for ordering must hold against every third operand, even one
+    # with some of the same irrational powers.
+    assert symbolic != numeric
+    assert symbolic <= numeric <= symbolic
+    for op in (operator.lt, operator.le, operator.gt, operator.ge):
+        assert op(squared, symbolic) == op(squared, numeric)
+        assert op(symbolic, squared) == op(numeric, squared)
+
+
+@pytest.mark.parametrize('exponent', [10**30, -(10**30)])
+def test_quantity_ordering_extreme_power(exponent: int) -> None:
+    scale = pi**exponent * Unit('m')
+    x = Quantity(1, scale)
+    y = Quantity(1, pi * scale)
+    z = Quantity(1, Factor(2) ** Fraction(1, 2) * scale)
+    ordinary = Quantity(1, 'm')
+    with localcontext() as context:
+        context.prec = 2
+        context.traps[Inexact] = context.traps[Rounded] = True
+        context.clear_flags()
+        assert x < z < 2 * x < 3 * x < y < 4 * x
+        assert -4 * x < -y < -3 * x < -z < -x
+        assert (ordinary < x) == (x > ordinary) == (exponent > 0)
+        assert (ordinary > x) == (x < ordinary) == (exponent < 0)
+        assert not any(context.flags.values())
+
+
 @pytest.mark.parametrize('value', [0, -1, 1, Fraction(3, 2), Decimal('1.25'), 0.5])
 def test_quantity_dimensionless_arithmetic(value: int | Fraction | Decimal | float) -> None:
     quantity = Quantity(value, 'km/m')
