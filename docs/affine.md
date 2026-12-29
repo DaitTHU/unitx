@@ -118,6 +118,9 @@ Descriptors are immutable and hashable, with no multiplicative `factor` property
 Multiplication, division and powers on a descriptor operate on its linear side.
 Name a coordinate with `.define(symbol, name, ...)`. A definition remains
 standalone unless collected by a UnitCatalog or bound through a Registry.
+For an anonymous coordinate with a nonzero origin, the display includes the
+difference unit when it differs from the unit of the origin. For example,
+`5 AffineUnit(100 s, delta_unit=ms)` represents 100.005 seconds.
 
 ```pycon
 >>> from unitx import Registry

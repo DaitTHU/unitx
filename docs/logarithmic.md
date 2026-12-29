@@ -54,9 +54,10 @@ True
 
 ## Defining logarithmic coordinates
 
-For a zero-reading reference, `si.dB(reference, kind=...)` is a shorthand for
-`LogUnit(reference, delta_unit=si.dB, kind=...)`. A Unit argument means one of
-that unit; a Quantity argument supplies the full reference value. Watts and
+For a physical Quantity reference, `si.dB(reference, kind=...)` constructs
+`LogUnit(reference, delta_unit=si.dB, kind=...)` with the default zero reading.
+The shorthand also accepts a bare Unit. For example, `si.dB(si.W)` uses the
+same mapping as `LogUnit(1 * si.W, delta_unit=si.dB, kind='power')`. Watts and
 volts, including their SI prefixes and extra exact scales, default to
 `kind='power'` and `kind='amplitude'`, respectively. This convention follows
 the named unit definition, not physical dimension: other units and composite
@@ -85,6 +86,8 @@ return the existing named descriptors. Other references return
 anonymous LogUnits without registering new names. The millivolt reference
 corresponds to dBmV; dBm refers to a milliwatt. Voltage-to-power conversion
 requires additional physical information such as impedance.
+An anonymous coordinate's display includes its reference, defining reading,
+difference unit and power or amplitude convention.
 
 Only the formal dB unit supports this call. Reconstructed dB units behave the
 same way; other Units raise TypeError when called. As a consequence of the

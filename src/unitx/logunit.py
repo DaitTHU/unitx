@@ -163,7 +163,10 @@ class LogUnit(_Immutable, _LinearUnitSource):
         display = _display_unit(self)
         if display is not self:
             return str(display)
-        return f'{type(self).__name__}({self.reference}, at={self.at})'
+        return (
+            f'{type(self).__name__}({self.reference}, at={self.at}, '
+            f'delta_unit={self.delta_unit}, kind={self.kind})'
+        )
 
     @property
     def name(self) -> str:

@@ -451,6 +451,23 @@ def test_affine_unit_independent_display(unit: AffineUnit | LogUnit) -> None:
     assert not unit.is_dimensionless()
 
 
+def test_affine_unit_anonymous_display_identifies_step() -> None:
+    seconds = AffineUnit(100 * si.s)
+    millis = AffineUnit(100 * si.s, delta_unit=si.ms)
+    assert str(5 @ seconds) == '5 AffineUnit(100 s)'
+    assert str(5 @ millis) == '5 AffineUnit(100 s, delta_unit=ms)'
+    assert 'delta_unit=ms' in millis.to_html()
+
+
+def test_log_unit_anonymous_display_identifies_convention() -> None:
+    power = si.dB(20 * si.uPa, kind='power')
+    amplitude = si.dB(20 * si.uPa, kind='amplitude')
+    assert 'delta_unit=dB, kind=power' in str(20 @ power)
+    assert 'delta_unit=dB, kind=amplitude' in str(20 @ amplitude)
+    assert 'kind=amplitude' in amplitude.to_latex()
+    assert str(20 @ si.dBm) == '20 dBm'
+
+
 def test_affine_quantity_point_identity() -> None:
     point = AffineQuantity(20, 'degC')
     delta = point - AffineQuantity(10, 'degC')

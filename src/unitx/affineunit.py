@@ -150,7 +150,8 @@ class AffineUnit(_Immutable, _LinearUnitSource):
         display = _display_unit(self)
         if display is not self:
             return str(display)
-        return f'{type(self).__name__}({self.origin})'
+        step = '' if self.delta_unit == self.origin.unit else f', delta_unit={self.delta_unit}'
+        return f'{type(self).__name__}({self.origin}{step})'
 
     @property
     def name(self) -> str:
