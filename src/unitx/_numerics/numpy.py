@@ -473,6 +473,30 @@ def dispatch_function(
 ) -> Any:
     if any(t not in (Quantity, AffineQuantity, LogQuantity, np.ndarray) for t in types):
         return NotImplemented
+    # Move the named leading inputs needed by our shared positional handlers.
+    # Positional-only inputs are deliberately absent from this finite mapping.
+    if kwargs:
+        names = _FUNCTION_INPUTS.get(func, ())
+        if len(args) < len(names) and names[len(args)] in kwargs:
+            kwargs = kwargs.copy()
+            while len(args) < len(names) and names[len(args)] in kwargs:
+                args += (kwargs.pop(names[len(args)]),)
+    handler = _QUANTITY_FUNCTIONS.get(func)
+    if handler is not None:
+        if not args or not isinstance(args[0], (Quantity, _Point)):
+            return NotImplemented
+        if (
+            isinstance(args[0].unit, _Coordinate)
+            and func not in _POINT_FUNCTIONS
+            and not (isinstance(args[0], AffineQuantity) and func in _AFFINE_FUNCTIONS)
+        ):
+            error_message = (
+                'This NumPy function does not support coordinate points; convert explicitly.'
+            )
+            raise TypeError(error_message)
+        if not _is_supported_operand(args[0]):
+            return NotImplemented
+        return handler(*args, **kwargs)
     if func in (
         np.block,
         np.nan_to_num,
@@ -607,16 +631,7 @@ def dispatch_function(
         return _diff(*args, **kwargs)
     if func is np.gradient:
         return _gradient(*args, **kwargs)
-    if (
-        not args
-        or not isinstance(args[0], (Quantity, _Point))
-        or not _is_supported_operand(args[0])
-    ):
-        return NotImplemented
-    handler = _QUANTITY_FUNCTIONS.get(func)
-    if handler is None:
-        return NotImplemented
-    return handler(*args, **kwargs)
+    return NotImplemented
 
 
 def _fft(func: Any, a: Any, *args: Any, **kwargs: Any) -> Any:
@@ -926,7 +941,6 @@ def _where(condition: Any, x: Any, y: Any, /) -> Any:
 
 def _clip(
     a: Any,
-    /,
     a_min: Any = _UNSET,
     a_max: Any = _UNSET,
     out: Any = None,
@@ -1045,7 +1059,7 @@ def _insert(arr: Any, obj: Any, values: Any, axis: Any = None) -> Any:
 
 
 def _split_arrays(func: Any, q: Any, indices_or_sections: Any, *args: Any, **kwargs: Any) -> Any:
-    results = func(q.value, _snapshot_index(indices_or_sections), *args, **kwargs)
+    results = func(_numeric_value(q.value), _snapshot_index(indices_or_sections), *args, **kwargs)
     return [_wrap(value, q.unit) for value in results]
 
 
@@ -1056,7 +1070,7 @@ def _take(
     out: Any = None,
     mode: Literal['raise', 'wrap', 'clip'] = 'raise',
 ) -> Any:
-    result = np.take(a.value, _snapshot_index(indices), axis=axis, mode=mode)
+    result = np.take(_numeric_value(a.value), _snapshot_index(indices), axis=axis, mode=mode)
     return _write_output(_wrap(result, a.unit), out)
 
 
@@ -1065,14 +1079,14 @@ def _take_along_axis(arr: Any, indices: Any, axis: Any = _UNSET) -> Any:
     # NumPy 2.1 requires axis; newer versions supply a default. Let the
     # installed kernel own that version-specific signature behavior.
     options = {} if axis is _UNSET else {'axis': axis}
-    return _wrap(np.take_along_axis(arr.value, indices, **options), arr.unit)
+    return _wrap(np.take_along_axis(_numeric_value(arr.value), indices, **options), arr.unit)
 
 
 def _compress(condition: Any, a: Any, axis: Any = None, out: Any = None) -> Any:
     if not isinstance(a, (Quantity, _Point)) or not _is_supported_operand(a):
         error_message = 'compress requires a Quantity or point input.'
         raise TypeError(error_message)
-    result = np.compress(_boolean_condition(condition), a.value, axis=axis)
+    result = np.compress(_boolean_condition(condition), _numeric_value(a.value), axis=axis)
     return _write_output(_wrap(result, a.unit), out)
 
 
@@ -1080,11 +1094,11 @@ def _extract(condition: Any, arr: Any) -> Any:
     if not isinstance(arr, (Quantity, _Point)) or not _is_supported_operand(arr):
         error_message = 'extract requires a Quantity or point input.'
         raise TypeError(error_message)
-    return _wrap(np.extract(_boolean_condition(condition), arr.value), arr.unit)
+    return _wrap(np.extract(_boolean_condition(condition), _numeric_value(arr.value)), arr.unit)
 
 
 def _delete(arr: Any, obj: Any, axis: Any = None) -> Any:
-    return _wrap(np.delete(arr.value, _snapshot_index(obj), axis=axis), arr.unit)
+    return _wrap(np.delete(_numeric_value(arr.value), _snapshot_index(obj), axis=axis), arr.unit)
 
 
 def _lexsort(keys: Any, axis: Any = -1) -> Any:
@@ -1114,7 +1128,7 @@ def _set_operation(func: Any, ar1: Any, ar2: Any, *args: Any, **kwargs: Any) -> 
 
 
 def _unique(func: Any, q: Any, *args: Any, **kwargs: Any) -> Any:
-    result = func(q.value, *args, **kwargs)
+    result = func(_numeric_value(q.value), *args, **kwargs)
     if isinstance(result, tuple):
         values = _wrap(result[0], q.unit)
         if func is np.unique:
@@ -1124,55 +1138,55 @@ def _unique(func: Any, q: Any, *args: Any, **kwargs: Any) -> Any:
 
 
 def _partition(func: Any, q: Any, kth: Any, *args: Any, **kwargs: Any) -> Any:
-    result = func(q.value, _snapshot_index(kth), *args, **kwargs)
+    result = func(_numeric_value(q.value), _snapshot_index(kth), *args, **kwargs)
     return result if func is np.argpartition else _wrap(result, q.unit)
 
 
 def _reshape(
     q: Any, shape: Any, order: Literal['C', 'F', 'A'] = 'C', *, copy: bool | None = None
 ) -> Any:
-    return _wrap(np.reshape(q.value, shape, order=order, copy=copy), q.unit)
+    return _wrap(np.reshape(_numeric_value(q.value), shape, order=order, copy=copy), q.unit)
 
 
 def _transpose(q: Any, axes: Any = None) -> Any:
-    return _wrap(np.transpose(q.value, axes), q.unit)
+    return _wrap(np.transpose(_numeric_value(q.value), axes), q.unit)
 
 
 def _squeeze(q: Any, axis: Any = None) -> Any:
-    return _wrap(np.squeeze(q.value, axis=axis), q.unit)
+    return _wrap(np.squeeze(_numeric_value(q.value), axis=axis), q.unit)
 
 
 def _expand_dims(q: Any, axis: Any) -> Any:
-    return _wrap(np.expand_dims(q.value, axis), q.unit)
+    return _wrap(np.expand_dims(_numeric_value(q.value), axis), q.unit)
 
 
 def _moveaxis(q: Any, source: Any, destination: Any) -> Any:
-    return _wrap(np.moveaxis(q.value, source, destination), q.unit)
+    return _wrap(np.moveaxis(_numeric_value(q.value), source, destination), q.unit)
 
 
 def _swapaxes(q: Any, axis1: Any, axis2: Any) -> Any:
-    return _wrap(np.swapaxes(q.value, axis1, axis2), q.unit)
+    return _wrap(np.swapaxes(_numeric_value(q.value), axis1, axis2), q.unit)
 
 
 def _rollaxis(q: Any, axis: Any, start: Any = 0) -> Any:
-    return _wrap(np.rollaxis(q.value, axis, start), q.unit)
+    return _wrap(np.rollaxis(_numeric_value(q.value), axis, start), q.unit)
 
 
 def _ravel(q: Any, order: Literal['C', 'F', 'A', 'K'] = 'C') -> Any:
-    return _wrap(np.ravel(q.value, order=order), q.unit)
+    return _wrap(np.ravel(_numeric_value(q.value), order=order), q.unit)
 
 
 def _array_transform(func: Any, q: Any, *args: Any, **kwargs: Any) -> Any:
     """Transform storage without changing values, units or coordinates."""
-    return _wrap(func(q.value, *args, **kwargs), q.unit)
+    return _wrap(func(_numeric_value(q.value), *args, **kwargs), q.unit)
 
 
 def _round(q: Any, decimals: int = 0, out: Any = None) -> Any:
-    return _write_output(_wrap(np.round(q.value, decimals=decimals), q.unit), out)
+    return _write_output(_wrap(np.round(_numeric_value(q.value), decimals=decimals), q.unit), out)
 
 
 def _fix(q: Any, out: Any = None) -> Any:
-    return _write_output(_wrap(_call_with_warnings(np.fix, q.value), q.unit), out)
+    return _write_output(_wrap(_call_with_warnings(np.fix, _numeric_value(q.value)), q.unit), out)
 
 
 def _call_with_warnings(func: Any, *args: Any, **kwargs: Any) -> Any:
@@ -1191,7 +1205,7 @@ def _call_with_warnings(func: Any, *args: Any, **kwargs: Any) -> Any:
 
 
 def _angle(q: Any, deg: bool = False) -> Any:
-    return _wrap(np.angle(q.value, deg=deg), Unit('deg') if deg else Unit('rad'))
+    return _wrap(np.angle(_numeric_value(q.value), deg=deg), Unit('deg') if deg else Unit('rad'))
 
 
 def _sinc(x: Any) -> Any:
@@ -1234,16 +1248,15 @@ def _unwrap(p: Any, discont: Any = None, axis: int = -1, *, period: Any = 2 * ma
 
 
 def _array_metadata(func: Any, q: Any, *args: Any, **kwargs: Any) -> Any:
-    return func(q.value, *args, **kwargs)
+    values = q.value if func in (np.shape, np.ndim, np.size) else _numeric_value(q.value)
+    return func(values, *args, **kwargs)
 
 
 def _multiple_arrays(func: Any, *arrays: Any, **kwargs: Any) -> Any:
     """Rearrange each operand independently, retaining bare and wrapped inputs."""
     if not all(_is_supported_operand(x) for x in arrays):
         return NotImplemented
-    values = tuple(
-        x.value if isinstance(x, (Quantity, _Point)) else _numeric_value(x) for x in arrays
-    )
+    values = tuple(_operand_parts(x)[0] for x in arrays)
     result = func(*values, **kwargs)
     if func is not np.broadcast_arrays and len(arrays) == 1:
         source = arrays[0]
@@ -1369,7 +1382,7 @@ def _gradient(f: Any, *varargs: Any, axis: Any = None, edge_order: Literal[1, 2]
 def _argmin_max(
     func: Any, q: Any, axis: Any = None, out: Any = None, *, keepdims: bool = False
 ) -> Any:
-    return _write_output(func(q.value, axis=axis, keepdims=keepdims), out)
+    return _write_output(func(_numeric_value(q.value), axis=axis, keepdims=keepdims), out)
 
 
 def _median(
@@ -1383,12 +1396,16 @@ def _median(
     if overwrite_input:
         error_message = 'overwrite_input is not supported for Quantity.'
         raise TypeError(error_message)
-    return _write_output(_wrap(func(q.value, axis=axis, keepdims=keepdims), q.unit), out)
+    return _write_output(
+        _wrap(func(_numeric_value(q.value), axis=axis, keepdims=keepdims), q.unit), out
+    )
 
 
 def _cumsum(q: Any, axis: Any = None, dtype: Any = None, out: Any = None) -> Any:
     _validate_dtype(dtype)
-    return _write_output(_wrap(np.cumsum(q.value, axis=axis, dtype=dtype), q.unit), out)
+    return _write_output(
+        _wrap(np.cumsum(_numeric_value(q.value), axis=axis, dtype=dtype), q.unit), out
+    )
 
 
 def _ptp(a: Any, axis: Any = None, out: Any = None, keepdims: bool = False) -> Any:
@@ -1480,7 +1497,10 @@ def _mean(
 ) -> Any:
     _validate_dtype(dtype)
     _validate_where(where)
-    result = _wrap(func(q.value, axis=axis, dtype=dtype, keepdims=keepdims, where=where), q.unit)
+    result = _wrap(
+        func(_numeric_value(q.value), axis=axis, dtype=dtype, keepdims=keepdims, where=where),
+        q.unit,
+    )
     return _write_output(result, out)
 
 
@@ -1509,13 +1529,16 @@ def _average(
 ) -> Any:
     if weights is not None:
         weights = _statistic_parameter(weights, 'weights')
+    if isinstance(a, AffineQuantity) and weights is not None and np.iscomplexobj(weights):
+        error_message = 'Affine averages require real weights.'
+        raise TypeError(error_message)
     value = _numeric_value(a.value)
     if returned:
         average, weight_sum = np.average(
             value, axis=axis, weights=weights, returned=True, keepdims=keepdims
         )
-        return Quantity(average, a.unit), Quantity(weight_sum, _UNITLESS)
-    return Quantity(np.average(value, axis=axis, weights=weights, keepdims=keepdims), a.unit)
+        return _wrap(average, a.unit), Quantity(weight_sum, _UNITLESS)
+    return _wrap(np.average(value, axis=axis, weights=weights, keepdims=keepdims), a.unit)
 
 
 def _quantile(
@@ -1537,6 +1560,9 @@ def _quantile(
     value = _numeric_value(a.value)
     if weights is not None:
         weights = _statistic_parameter(weights, 'weights')
+        if isinstance(a, AffineQuantity) and np.iscomplexobj(weights):
+            error_message = 'Affine quantiles require real weights.'
+            raise TypeError(error_message)
         if func in (np.nanquantile, np.nanpercentile):
             # NumPy 2.1 mishandles tuple axes with weights; its NaN kernels
             # also index reduced-axis weights without broadcasting in 2.1/2.5.
@@ -1549,7 +1575,7 @@ def _quantile(
                 )
                 raise ValueError(error_message)
     result = func(value, q, axis=axis, method=method, keepdims=keepdims, weights=weights)
-    return _write_output(Quantity(result, a.unit), out)
+    return _write_output(_wrap(result, a.unit), out)
 
 
 def _sum(
@@ -1668,7 +1694,13 @@ def _std_var(
         options['mean'] = _selection_parts(q, mean)[1]
     result = _wrap(
         _call_with_warnings(
-            func, q.value, axis=axis, dtype=dtype, keepdims=keepdims, where=where, **options
+            func,
+            _numeric_value(q.value),
+            axis=axis,
+            dtype=dtype,
+            keepdims=keepdims,
+            where=where,
+            **options,
         ),
         unit,
     )
@@ -1742,14 +1774,22 @@ def _affine_ufunc(ufunc: Any, inputs: tuple[Any, ...], kwargs: dict[str, Any]) -
     if 'where' in kwargs:
         mask = kwargs['where']
         inputs = tuple(
-            _wrap(np.where(mask, x.value, 0), x.unit)
+            _wrap(np.where(mask, _numeric_value(x.value), 0), x.unit)
             if isinstance(x, (Quantity, _Point))
             else np.where(mask, x, 0)
             for x in inputs
         )
     if ufunc in (np.add, np.subtract):
+        # Enter NumPy's numeric domain before coordinate conversion can round
+        # an exact scalar using the caller's Decimal context.
+        inputs = tuple(
+            _wrap(_numeric_value(x.value), x.unit)
+            if isinstance(x, (Quantity, _Point)) and isinstance(x.value, (Decimal, Fraction))
+            else x
+            for x in inputs
+        )
         a, b, unit = _addition_parts(*inputs, subtract=ufunc is np.subtract)
-        return _wrap(ufunc(a, b, **kwargs), unit)
+        return _wrap(ufunc(_numeric_value(a), _numeric_value(b), **kwargs), unit)
     if ufunc in _COMPARISON_UFUNCS.values():
         op = next(op for op, func in _COMPARISON_UFUNCS.items() if func is ufunc)
         left, right = inputs
@@ -1770,9 +1810,9 @@ def _affine_ufunc(ufunc: Any, inputs: tuple[Any, ...], kwargs: dict[str, Any]) -
         return np.equal(result, True, **kwargs) if kwargs else result
     q = inputs[0]
     if ufunc in (np.positive, np.floor, np.ceil, np.trunc, np.rint):
-        return _wrap(ufunc(q.value, **kwargs), q.unit)
+        return _wrap(ufunc(_numeric_value(q.value), **kwargs), q.unit)
     if ufunc in (np.isfinite, np.isnan, np.isinf):
-        return ufunc(q.value, **kwargs)
+        return ufunc(_numeric_value(q.value), **kwargs)
     if ufunc in (np.minimum, np.maximum, np.fmin, np.fmax):
         a, b, unit = _selection_parts(*inputs)
         return _wrap(ufunc(a, b, **kwargs), unit)
@@ -1796,7 +1836,7 @@ def _extremum(
             error_message = 'initial must carry the result coordinate/unit.'
             raise TypeError(error_message)
         kwargs['initial'] = _selection_parts(q, initial)[1]
-    return _write_output(_wrap(func(q.value, **kwargs), q.unit), out)
+    return _write_output(_wrap(func(_numeric_value(q.value), **kwargs), q.unit), out)
 
 
 _POINT_FUNCTIONS = {
@@ -1877,8 +1917,17 @@ _POINT_FUNCTIONS = {
     np.nanmax: partial(_extremum, np.nanmax),
 }
 
+_AFFINE_FUNCTIONS = {
+    np.average: _average,
+    np.quantile: partial(_quantile, np.quantile),
+    np.percentile: partial(_quantile, np.percentile),
+    np.nanquantile: partial(_quantile, np.nanquantile),
+    np.nanpercentile: partial(_quantile, np.nanpercentile),
+}
+
 _QUANTITY_FUNCTIONS = {
     **_POINT_FUNCTIONS,
+    **_AFFINE_FUNCTIONS,
     np.linalg.trace: partial(_array_transform, np.linalg.trace),
     np.sort_complex: partial(_array_transform, np.sort_complex),
     np.real: partial(_array_transform, np.real),
@@ -1895,9 +1944,50 @@ _QUANTITY_FUNCTIONS = {
     np.nanprod: partial(_prod, np.nanprod),
     np.sum: partial(_sum, np.add.reduce),
     np.nansum: partial(_sum, np.nansum),
-    np.average: _average,
-    np.quantile: partial(_quantile, np.quantile),
-    np.percentile: partial(_quantile, np.percentile),
-    np.nanquantile: partial(_quantile, np.nanquantile),
-    np.nanpercentile: partial(_quantile, np.nanpercentile),
+}
+
+
+# Shared handlers use positional inputs even where NumPy calls them a, m,
+# array, etc. Positional-only public inputs must not acquire a keyword alias.
+_FUNCTION_INPUTS = {
+    **dict.fromkeys(
+        _QUANTITY_FUNCTIONS.keys()
+        - {
+            np.reshape,
+            np.empty_like,
+            np.matrix_transpose,
+            np.linalg.matrix_transpose,
+            np.linalg.diagonal,
+            np.linalg.trace,
+        },
+        ('a',),
+    ),
+    **dict.fromkeys((np.fft.fftshift, np.fft.ifftshift, np.fix, np.sinc), ('x',)),
+    **dict.fromkeys(
+        (
+            np.unique_all,
+            np.unique_counts,
+            np.unique_inverse,
+            np.unique_values,
+        ),
+        ('x',),
+    ),
+    **dict.fromkeys((np.flip, np.fliplr, np.flipud, np.rot90, np.tril, np.triu), ('m',)),
+    **dict.fromkeys((np.split, np.array_split, np.hsplit, np.vsplit, np.dsplit), ('ary',)),
+    **dict.fromkeys((np.diag, np.diagflat), ('v',)),
+    **dict.fromkeys((np.take_along_axis, np.delete), ('arr',)),
+    **dict.fromkeys((np.real, np.imag), ('val',)),
+    **dict.fromkeys((np.hstack, np.vstack, np.dstack, np.column_stack), ('tup',)),
+    **dict.fromkeys((np.isclose, np.allclose), ('a', 'b')),
+    **dict.fromkeys((np.convolve, np.correlate), ('a', 'v')),
+    np.broadcast_to: ('array',),
+    # NumPy accepts prototype= at runtime despite its displayed positional-only signature.
+    np.empty_like: ('prototype',),
+    np.tile: ('A',),
+    np.unique: ('ar',),
+    np.angle: ('z',),
+    np.unwrap: ('p',),
+    np.resize: ('a',),
+    np.trim_zeros: ('filt',),
+    np.isin: ('element', 'test_elements'),
 }

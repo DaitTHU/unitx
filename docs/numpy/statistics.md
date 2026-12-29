@@ -111,9 +111,11 @@ with the additional single-unit and explicit-output rules described here.
 
 ## Weighted averages and quantiles
 
-`np.average`, `np.quantile`, and `np.percentile` accept a linear `Quantity` as
-their first, positional argument. Results retain its complete unit, including
-an exact extra scale or a scaled dimensionless unit. AffineQuantity and
+`np.average`, `np.quantile`, and `np.percentile` accept a linear `Quantity` or
+an `AffineQuantity` as their `a` input, positionally or by keyword. Linear
+results retain the complete unit, including an exact extra scale or a scaled
+dimensionless unit. Affine results remain points in the input coordinate:
+changing to a compatible affine coordinate gives the same physical result.
 LogQuantity points are unsupported; convert explicitly before using these
 functions. `nanquantile` and `nanpercentile` share these boundaries and omit
 NaN samples as described [below](#nan-statistics).
@@ -137,11 +139,13 @@ shape or the shape of the selected axes, in the given axis order. For example,
 samples of shape `(2, 3, 4)` accept weights of shape `(3,)` with `axis=1`,
 or `(4, 2)` with `axis=(2, 0)`. Arbitrary broadcastable shapes are not accepted.
 NumPy validates shapes and raises ZeroDivisionError for a zero weight sum.
-Negative weights follow NumPy's average rules.
+Negative real weights follow NumPy's average rules. Affine samples require real
+weights; complex weights remain supported only for linear samples.
 
 With `returned=True`, the result is `(average, sum_of_weights)`: the first is
-a Quantity in the sample unit; the second is a Quantity in `Unit()`, with the
-same shape as the average (including `keepdims`). Weight sums use the normalized
+a Quantity or affine point in the sample unit/coordinate; the second is a
+Quantity in `Unit()`, with the same shape as the average (including `keepdims`).
+Weight sums use the normalized
 dimensionless weights. Without weights, this is the number of averaged elements
 per slice. NumPy determines both magnitude dtypes. `average` has no `out`,
 `dtype`, `where` or `initial` option.
@@ -177,7 +181,8 @@ NaN/Inf behavior, empty-sample results and warnings. Complex samples are rejecte
 These calls do not omit NaNs automatically.
 
 `out` follows the existing [output rules](writes.md#output-buffers): a Quantity
-with a compatible unit, fixed ndarray storage, exact result shape, and
+with a compatible unit, or an affine point with a compatible coordinate for
+affine samples, fixed ndarray storage, exact result shape, and
 `same_kind` casting. Computation, conversion, shape or casting errors leave
 the target unchanged, including when it aliases samples, probabilities or
 weights. `overwrite_input=True` is rejected; otherwise sample storage is not
@@ -190,6 +195,19 @@ assert quartiles.unit == samples.unit and quartiles.shape == (2, 2, 1)
 np.testing.assert_allclose(quartiles.value[..., 0], [[1.5, 4.5], [2.5, 5.5]])
 medians = np.percentile(samples, 50, axis=1, weights=[1, 2, 1], method='inverted_cdf')
 np.testing.assert_allclose(medians.value, [2, 5])
+```
+
+```python
+from unitx import AffineQuantity
+
+temperatures = AffineQuantity(np.array([10.0, 20, 30]), 'degC')
+weighted = np.average(temperatures, weights=[1, 2, 1])
+quartiles = np.quantile(temperatures, [0.25, 0.75])
+assert isinstance(weighted, AffineQuantity) and weighted.value == 20
+np.testing.assert_allclose(quartiles.value, [15, 25])
+np.testing.assert_allclose(
+    quartiles.to('K').value, np.quantile(temperatures.to('K'), [0.25, 0.75]).value
+)
 ```
 
 See [NumPy average](https://numpy.org/doc/stable/reference/generated/numpy.average.html),
@@ -226,8 +244,9 @@ including exact extra scales and scaled dimensionless units, stay unchanged;
 returning points in the same coordinate. `nanstd` returns the coordinate's
 full difference unit, and `nanvar` its square. Logarithmic point statistics
 operate on stored readings; convert to physical quantities explicitly for
-power or amplitude statistics. `nanquantile` and `nanpercentile` accept only
-linear Quantities, following quantile and percentile.
+power or amplitude statistics. `nanquantile` and `nanpercentile` accept linear
+Quantities and affine points, following quantile and percentile; logarithmic
+points remain unsupported by these two functions.
 
 `nanmean`, `nanstd`, and `nanvar` accept bare boolean `where` masks; NaN samples
 are omitted from the selected elements. For `nanstd` and `nanvar`, N in

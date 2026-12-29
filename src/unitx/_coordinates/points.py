@@ -56,7 +56,13 @@ def _addition_parts(
 
 
 def _add_sub(left: Any, right: Any, *, subtract: bool) -> tuple[Any, Unit | _Coordinate]:
+    if isinstance(right, (Quantity, _Point)) and (
+        is_numpy_object(left.value) or is_numpy_object(right.value)
+    ):
+        from .._numerics.numpy import apply_ufunc
 
+        result = apply_ufunc('subtract' if subtract else 'add', left, right)
+        return result.value, result.unit
     a, b, unit = _addition_parts(left, right, subtract=subtract)
     # Avoid rounding the aligned coordinate before cancellation in a Decimal difference.
     if (

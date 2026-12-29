@@ -92,6 +92,8 @@ for dimensionless weights, probabilities and method choices.
 Unit-bearing results are Quantities, including dimensionless values and scalar
 reductions. Predicates and indices are bare results. Unsupported functions,
 methods, mixed array types, and keywords fail explicitly.
+Supported calls retain NumPy's input parameter names, such as `np.sum(a=q)`
+and `np.sort(a=q)`, including native positional-only restrictions.
 
 | ufunc / Python operation | Result rule |
 | --- | --- |
@@ -209,8 +211,8 @@ functions, including exp/log. Python scalar arithmetic follows the separate [sca
 | prod, nanprod | Product unit rules below; nanprod counts selected non-NaN elements | axis, dtype, keepdims, initial, where, out |
 | median, nanmedian | Preserve unit or point coordinate | axis, keepdims, out; overwrite_input=False |
 | std/nanstd, var/nanvar | Difference unit / square difference unit | axis, dtype, ddof/correction, mean, keepdims, where, out |
-| average | Preserve sample unit; returned weight sum is a dimensionless Quantity | axis, weights, returned, keepdims; linear Quantity only |
-| quantile, percentile, nanquantile, nanpercentile | Preserve sample unit; dimensionless q and weights | axis, out, method, keepdims, weights; overwrite_input=False; linear Quantity only |
+| average | Preserve linear unit or affine coordinate; returned weight sum is a dimensionless Quantity | axis, weights, returned, keepdims; logarithmic points unsupported |
+| quantile, percentile, nanquantile, nanpercentile | Preserve linear unit or affine coordinate; dimensionless q and weights | axis, out, method, keepdims, weights; overwrite_input=False; logarithmic points unsupported |
 | cumsum | Preserve unit | axis, dtype, out |
 | argmin/nanargmin, argmax/nanargmax | Bare indices | axis, keepdims, out |
 | interp | Align x to xp's unit; retain fp's unit | finite strictly increasing 1-D xp; scalar left/right, period=None; no out |
@@ -219,8 +221,8 @@ functions, including exp/log. Python scalar arithmetic follows the separate [sca
 | gradient | Divide input difference unit by each coordinate difference unit | scalar difference spacings or coordinate arrays, axis, edge_order; no out |
 | isclose, allclose | Bare mask / Python bool | rtol, atol, equal_nan |
 
-Supply the first magnitude argument positionally; concatenate/stack take a
-sequence. Options follow each supported signature, including positional out
+Inputs follow NumPy's positional and keyword parameter rules;
+concatenate/stack take a sequence. Options follow each supported signature, including positional out
 checks. Function and reduction outputs follow the rules below;
 overwrite_input=True is rejected. Reduction/statistical `where` is supported
 for sum/nansum, mean/nanmean, std/nanstd, var/nanvar, add.reduce, prod/nanprod,

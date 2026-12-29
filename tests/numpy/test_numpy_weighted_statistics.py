@@ -234,9 +234,7 @@ def test_numpy_quantile_invalid_dimension(
 
 
 @pytest.mark.parametrize('operation', STATISTICS)
-@pytest.mark.parametrize(
-    'point', [AffineQuantity(np.arange(3.0), 'degC'), LogQuantity(np.arange(3.0), 'dBm')]
-)
+@pytest.mark.parametrize('point', [LogQuantity(np.arange(3.0), 'dBm')])
 def test_numpy_weighted_statistics_invalid_point(
     operation: Callable[..., object], point: AffineQuantity[Magnitude] | LogQuantity[Magnitude]
 ) -> None:
